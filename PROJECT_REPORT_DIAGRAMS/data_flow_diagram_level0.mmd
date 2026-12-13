@@ -1,0 +1,11 @@
+﻿graph LR
+    Student([Student]) -->|Skills Answers Resume Application| System[PRASHIKSHAN PLATFORM]
+    Partner([Industry Partner]) -->|Internship listing Application review Grade| System
+    Coordinator([Coordinator]) -->|Verification Publication| System
+    System -->|Assessment results Courses Credits Certificates Report PDF| Student
+    System -->|Applicant profiles Resume Progress Report| Partner
+    System -->|Platform metrics Partner list| Coordinator
+    System <-->|MCQ generation| GeminiAPI[Gemini AI API]
+    System <-->|Video search| YouTubeAPI[YouTube Data API]
+    System <-->|Skill level classification| MLService[ML Service]
+    System <-->|Persist and retrieve data| MongoDB[(MongoDB Atlas)]

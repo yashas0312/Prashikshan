@@ -350,12 +350,418 @@ const CURATED_LIBRARY = {
 };
 
 /**
- * Returns the 7 curated video modules for a given course code.
- * Falls back to a generic single-video list when code is not in the library.
+ * Alternative video options for every module in the curated library.
+ * Key: 'COURSE_CODE-moduleId'  (e.g. 'JS-201-1' for JS-201 module 1)
+ * Value: array of 5 alternative videos from different channels.
+ *
+ * Each alternative carries the same shape fields needed by the player and
+ * the track-video endpoint: { title, videoId, channel, duration, durationSeconds }
+ *
+ * The student must watch ≥90% of ANY ONE video (primary OR alternative) to
+ * complete the module. Only the first completion per module earns credit.
+ */
+const ALTERNATIVES = {
+  // ── WEB-101 ──────────────────────────────────────────────────────────────
+  'WEB-101-1': [
+    { title:'HTML Tutorial for Beginners',                 videoId:'it1rTvBcfRg', channel:'Programming w/ Mosh', duration:'1h 00m', durationSeconds:3600 },
+    { title:'HTML Full Course',                            videoId:'mU6anWqZJcc', channel:'SuperSimpleDev',       duration:'6h 31m', durationSeconds:23460 },
+    { title:'HTML Crash Course for Absolute Beginners',    videoId:'UB1O30fR-EE', channel:'Traversy Media',       duration:'1h 00m', durationSeconds:3600 },
+    { title:'HTML for Beginners',                          videoId:'MDLn5-zSQQI', channel:'Bro Code',             duration:'1h 00m', durationSeconds:3600 },
+    { title:'HTML & CSS – The VERY Basics',                videoId:'EiNiSFIPIQE', channel:'The Net Ninja',        duration:'30m',    durationSeconds:1800 },
+  ],
+  'WEB-101-2': [
+    { title:'HTML Semantic Elements',                      videoId:'kX3TfdUqpuU', channel:'freeCodeCamp',         duration:'48m',    durationSeconds:2880 },
+    { title:'Semantic HTML5',                              videoId:'dEBskaIVVOY', channel:'Traversy Media',       duration:'15m',    durationSeconds:900  },
+    { title:'HTML5 Semantic Tags Explained',               videoId:'ZThjM3jPaUI', channel:'Web Dev Simplified',   duration:'12m',    durationSeconds:720  },
+    { title:'Semantic HTML – Full Explanation',            videoId:'qy_v3OBjmLg', channel:'Kevin Powell',         duration:'20m',    durationSeconds:1200 },
+    { title:'Learn HTML5 Semantic Elements',               videoId:'DCsvQaJrM68', channel:'Academind',            duration:'18m',    durationSeconds:1080 },
+  ],
+  'WEB-101-3': [
+    { title:'CSS Crash Course for Absolute Beginners',     videoId:'yfoY53QXEnI', channel:'Traversy Media',       duration:'1h 25m', durationSeconds:5100 },
+    { title:'CSS Tutorial for Beginners',                  videoId:'wRNinF7YQqQ', channel:'The Net Ninja',        duration:'4h 30m', durationSeconds:16200 },
+    { title:'CSS Full Course for Beginners',               videoId:'G3e-cpL7ofc', channel:'Dave Gray',            duration:'11h 25m',durationSeconds:41100 },
+    { title:'Learn CSS in 20 Minutes',                     videoId:'1PnVor36_40', channel:'Web Dev Simplified',   duration:'20m',    durationSeconds:1200 },
+    { title:'CSS for Beginners',                           videoId:'nu_pCVPKzTk', channel:'SuperSimpleDev',       duration:'11h',    durationSeconds:39600 },
+  ],
+  'WEB-101-4': [
+    { title:'Flexbox Tutorial – CSS Flexbox',              videoId:'tXIhdp5R7sc', channel:'The Net Ninja',        duration:'1h 00m', durationSeconds:3600 },
+    { title:'Learn Flexbox in 15 Minutes',                 videoId:'fYq5PXgSsbE', channel:'Web Dev Simplified',   duration:'15m',    durationSeconds:900  },
+    { title:'CSS Flexbox in 100 Seconds',                  videoId:'K74l26pE4YA', channel:'Fireship',             duration:'2m',     durationSeconds:120  },
+    { title:'Flexbox Froggy & Tutorial',                   videoId:'u044iM9xsWU', channel:'Kevin Powell',         duration:'13m',    durationSeconds:780  },
+    { title:'CSS Flexbox Crash Course',                    videoId:'o-vsmaehHCc', channel:'Dev Ed',               duration:'30m',    durationSeconds:1800 },
+  ],
+  'WEB-101-5': [
+    { title:'CSS Grid Layout Crash Course',                videoId:'jV8B24rSN5o', channel:'Traversy Media',       duration:'40m',    durationSeconds:2400 },
+    { title:'Learn CSS Grid the Easy Way',                 videoId:'rg7Fvvl3taU', channel:'Kevin Powell',         duration:'19m',    durationSeconds:1140 },
+    { title:'CSS Grid Tutorial for Beginners',             videoId:'9zBsdzdE4sM', channel:'The Net Ninja',        duration:'1h 00m', durationSeconds:3600 },
+    { title:'CSS Grid in 100 Seconds',                     videoId:'uuOXPWCh-6o', channel:'Fireship',             duration:'2m',     durationSeconds:120  },
+    { title:'CSS Grid – From Basics to Advanced',          videoId:'t6CBKf8K_Ac', channel:'Web Dev Simplified',   duration:'25m',    durationSeconds:1500 },
+  ],
+  'WEB-101-6': [
+    { title:'Git Tutorial for Beginners',                  videoId:'8JJ101D3knE', channel:'Programming w/ Mosh', duration:'1h 00m', durationSeconds:3600 },
+    { title:'Git Tutorial for Beginners – Full Course',    videoId:'DVRQoVRzMIY', channel:'Traversy Media',       duration:'40m',    durationSeconds:2400 },
+    { title:'Git for Beginners',                           videoId:'apGV9Kg7ics', channel:'The Net Ninja',        duration:'40m',    durationSeconds:2400 },
+    { title:'Git & GitHub in Plain English',               videoId:'mJ-qvsxPHpY', channel:'No Starch Press',      duration:'1h 00m', durationSeconds:3600 },
+    { title:'Complete Git Guide',                          videoId:'Uszj_k0DGsg', channel:'freeCodeCamp',         duration:'40m',    durationSeconds:2400 },
+  ],
+  'WEB-101-7': [
+    { title:'Responsive Web Design Tutorial',              videoId:'ZYV6dYtz4HA', channel:'Traversy Media',       duration:'1h 00m', durationSeconds:3600 },
+    { title:'Build a Responsive Website',                  videoId:'p0bGHP-PXD4', channel:'Kevin Powell',         duration:'2h 00m', durationSeconds:7200 },
+    { title:'Responsive Design – From Beginner to Expert',videoId:'x4u1yp3Mskg', channel:'The Net Ninja',        duration:'1h 00m', durationSeconds:3600 },
+    { title:'Learn Responsive Web Design',                 videoId:'bn-DQCifeQQ', channel:'Web Dev Simplified',   duration:'30m',    durationSeconds:1800 },
+    { title:'CSS Responsive Layout Tutorial',              videoId:'aook54SsfhY', channel:'Dev Ed',               duration:'40m',    durationSeconds:2400 },
+  ],
+  // ── JS-201 ───────────────────────────────────────────────────────────────
+  'JS-201-1': [
+    { title:'JavaScript Tutorial for Beginners',           videoId:'W6NZfCO5SIk', channel:'Programming w/ Mosh', duration:'1h 00m', durationSeconds:3600 },
+    { title:'JavaScript Full Course for Beginners',        videoId:'lfmg-EJ8gm4', channel:'Bro Code',             duration:'12h',    durationSeconds:43200 },
+    { title:'JavaScript Crash Course for Beginners',       videoId:'hdI2bqOjy3c', channel:'Traversy Media',       duration:'1h 40m', durationSeconds:6000 },
+    { title:'JavaScript Tutorial',                         videoId:'EerdGm-ehJQ', channel:'The Net Ninja',        duration:'9h 55m', durationSeconds:35700 },
+    { title:'Learn JavaScript in 1 Hour',                  videoId:'W6NZfCO5SIk', channel:'Programming w/ Mosh', duration:'1h 00m', durationSeconds:3600 },
+  ],
+  'JS-201-2': [
+    { title:'JavaScript ES6 Tutorial',                     videoId:'NCwa_xi0Uuc', channel:'The Net Ninja',        duration:'4h',     durationSeconds:14400 },
+    { title:'JavaScript ES6 and Beyond',                   videoId:'NCwa_xi0Uuc', channel:'Traversy Media',       duration:'40m',    durationSeconds:2400 },
+    { title:'Modern JavaScript from the Beginning',        videoId:'BI1o2H9z9fo', channel:'Traversy Media',       duration:'6h 31m', durationSeconds:23460 },
+    { title:'JavaScript Modules Explained',                videoId:'qgRUr-YUk1Q', channel:'Web Dev Simplified',   duration:'13m',    durationSeconds:780  },
+    { title:'ES6 Classes and OOP',                         videoId:'RBLIm5LMrmc', channel:'Academind',            duration:'40m',    durationSeconds:2400 },
+  ],
+  'JS-201-3': [
+    { title:'JavaScript Promises in 10 Minutes',           videoId:'DHvZLI7Db8E', channel:'Web Dev Simplified',   duration:'10m',    durationSeconds:600  },
+    { title:'Async JS Crash Course',                       videoId:'ZYb_ZU8LNxs', channel:'Traversy Media',       duration:'40m',    durationSeconds:2400 },
+    { title:'Callbacks, Promises and Async Await',         videoId:'li7FzDHYZpc', channel:'Fireship',             duration:'4m',     durationSeconds:240  },
+    { title:'JavaScript Async/Await',                      videoId:'V_Kr9OSfDeU', channel:'The Net Ninja',        duration:'30m',    durationSeconds:1800 },
+    { title:'Mastering Async JS',                          videoId:'_8gHHBlbziw', channel:'Academind',            duration:'2h 00m', durationSeconds:7200 },
+  ],
+  'JS-201-4': [
+    { title:'JavaScript Fetch API – Beginners Guide',      videoId:'ubykHUyNi_0', channel:'The Net Ninja',        duration:'30m',    durationSeconds:1800 },
+    { title:'Fetch API in 6 Minutes',                      videoId:'c3qWHnJJbSY', channel:'Web Dev Simplified',   duration:'6m',     durationSeconds:360  },
+    { title:'JavaScript Fetch and APIs',                   videoId:'N-vSiEDaJX0', channel:'Traversy Media',       duration:'25m',    durationSeconds:1500 },
+    { title:'REST API Calls in JavaScript',                videoId:'cuEtnrL9-H0', channel:'The Net Ninja',        duration:'25m',    durationSeconds:1500 },
+    { title:'Using Fetch API in JavaScript',               videoId:'drK3biqNxFk', channel:'Academind',            duration:'20m',    durationSeconds:1200 },
+  ],
+  'JS-201-5': [
+    { title:'JavaScript DOM Manipulation',                 videoId:'5fb2aPlgoys', channel:'Traversy Media',       duration:'40m',    durationSeconds:2400 },
+    { title:'JavaScript DOM Crash Course',                 videoId:'wiozYyXQEVk', channel:'The Net Ninja',        duration:'4h 00m', durationSeconds:14400 },
+    { title:'DOM Manipulation for Beginners',              videoId:'y17RuWkWdn8', channel:'Web Dev Simplified',   duration:'33m',    durationSeconds:1980 },
+    { title:'Learn DOM Manipulation',                      videoId:'NO5kUNxGIu0', channel:'Bro Code',             duration:'1h',     durationSeconds:3600 },
+    { title:'JavaScript DOM in 18 Minutes',                videoId:'eaLKqoB9Fu0', channel:'Programming w/ Mosh', duration:'18m',    durationSeconds:1080 },
+  ],
+  'JS-201-6': [
+    { title:'JavaScript Testing – Getting Started',        videoId:'FgnxcUQ5vho', channel:'Academind',            duration:'50m',    durationSeconds:3000 },
+    { title:'Testing JavaScript with Jest',                videoId:'IPiUDhwnZxA', channel:'Traversy Media',       duration:'50m',    durationSeconds:3000 },
+    { title:'Unit Testing in JS with Jest',                videoId:'ajiAl5UNzBU', channel:'The Net Ninja',        duration:'1h 20m', durationSeconds:4800 },
+    { title:'JavaScript Unit Test Crash Course',           videoId:'7r4xVDI2vho', channel:'Traversy Media',       duration:'1h 10m', durationSeconds:4200 },
+    { title:'Testing JavaScript Apps',                     videoId:'OVNjsIto9xM', channel:'Programming w/ Mosh', duration:'1h 30m', durationSeconds:5400 },
+  ],
+  'JS-201-7': [
+    { title:'Git for JavaScript Developers',               videoId:'DVRQoVRzMIY', channel:'Traversy Media',       duration:'40m',    durationSeconds:2400 },
+    { title:'Git Branches Tutorial',                       videoId:'FyAAIHHClqI', channel:'Programming w/ Mosh', duration:'30m',    durationSeconds:1800 },
+    { title:'Git Workflow for Teams',                      videoId:'aJnFGMclhU8', channel:'The Net Ninja',        duration:'30m',    durationSeconds:1800 },
+    { title:'Collaborating with Git & GitHub',             videoId:'MnUd31TvBoU', channel:'Academind',            duration:'1h 00m', durationSeconds:3600 },
+    { title:'Git for Beginners',                           videoId:'apGV9Kg7ics', channel:'The Net Ninja',        duration:'40m',    durationSeconds:2400 },
+  ],
+  // ── REACT-301 ─────────────────────────────────────────────────────────────
+  'REACT-301-1': [
+    { title:'React JS Crash Course 2024',                  videoId:'LDB4uaJ87e0', channel:'Traversy Media',       duration:'2h 00m', durationSeconds:7200 },
+    { title:'React Tutorial for Beginners',                videoId:'SqcXvc3ZmRU', channel:'Programming w/ Mosh', duration:'1h 00m', durationSeconds:3600 },
+    { title:'Learn React in 2024',                         videoId:'RVFAyFWO4go', channel:'The Net Ninja',        duration:'5h 30m', durationSeconds:19800 },
+    { title:'React in 100 Seconds',                        videoId:'Tn6-PIqc4UM', channel:'Fireship',             duration:'2m',     durationSeconds:120  },
+    { title:'Full Modern React Tutorial',                  videoId:'j942wKiXFu8', channel:'The Net Ninja',        duration:'4h 00m', durationSeconds:14400 },
+  ],
+  'REACT-301-2': [
+    { title:'useState Hook Tutorial',                      videoId:'4pO-HcG2igk', channel:'The Net Ninja',        duration:'30m',    durationSeconds:1800 },
+    { title:'React State Management',                      videoId:'35lXWvCuM8o', channel:'Web Dev Simplified',   duration:'13m',    durationSeconds:780  },
+    { title:'useState and useReducer',                     videoId:'kK_Wqx3RnHk', channel:'Academind',            duration:'40m',    durationSeconds:2400 },
+    { title:'React Hooks Explained',                       videoId:'cF2lQ_gZeA8', channel:'Traversy Media',       duration:'50m',    durationSeconds:3000 },
+    { title:'React State – Explained Simply',              videoId:'O6P86uwfdR0', channel:'Bro Code',             duration:'30m',    durationSeconds:1800 },
+  ],
+  'REACT-301-3': [
+    { title:'React Router v6 Tutorial',                    videoId:'oTIJunBa6MA', channel:'The Net Ninja',        duration:'2h 00m', durationSeconds:7200 },
+    { title:'React Router in 20 Minutes',                  videoId:'UWYOC8g5N_0', channel:'Web Dev Simplified',   duration:'20m',    durationSeconds:1200 },
+    { title:'Client Side Routing in React',                videoId:'Jppuj4BnEoM', channel:'Academind',            duration:'50m',    durationSeconds:3000 },
+    { title:'React Router DOM v6',                         videoId:'59IXY5IDrBA', channel:'Traversy Media',       duration:'30m',    durationSeconds:1800 },
+    { title:'React Navigation Crash Course',               videoId:'zEQiNFAwDGo', channel:'Bro Code',             duration:'30m',    durationSeconds:1800 },
+  ],
+  'REACT-301-4': [
+    { title:'React Context API Tutorial',                  videoId:'CI7EYWmRDJE', channel:'The Net Ninja',        duration:'30m',    durationSeconds:1800 },
+    { title:'useContext Hook',                             videoId:'5LrDIWkK_Bc', channel:'Web Dev Simplified',   duration:'13m',    durationSeconds:780  },
+    { title:'React Hooks Tutorial',                        videoId:'TNhaISOUy6Q', channel:'Programming w/ Mosh', duration:'1h 00m', durationSeconds:3600 },
+    { title:'Custom Hooks in React',                       videoId:'6ThXsUwLWvc', channel:'Academind',            duration:'40m',    durationSeconds:2400 },
+    { title:'React useEffect Hook',                        videoId:'0ZJgIjIuY7U', channel:'Bro Code',             duration:'30m',    durationSeconds:1800 },
+  ],
+  'REACT-301-5': [
+    { title:'React Performance Optimization',              videoId:'shEVNmiz700', channel:'Web Dev Simplified',   duration:'13m',    durationSeconds:780  },
+    { title:'useMemo and useCallback Explained',           videoId:'uojLJFt9SngA', channel:'The Net Ninja',       duration:'20m',    durationSeconds:1200 },
+    { title:'Optimizing React Apps',                       videoId:'RcbmNMJNRyA', channel:'Academind',            duration:'48m',    durationSeconds:2880 },
+    { title:'React Rendering Explained',                   videoId:'dtddkMEGSC0', channel:'Jack Herrington',      duration:'20m',    durationSeconds:1200 },
+    { title:'Memoization in React',                        videoId:'3cYtpr-fyRY', channel:'Bro Code',             duration:'15m',    durationSeconds:900  },
+  ],
+  'REACT-301-6': [
+    { title:'Custom React Hooks Tutorial',                 videoId:'6ThXsUwLWvc', channel:'Academind',            duration:'40m',    durationSeconds:2400 },
+    { title:'Build Custom Hooks',                          videoId:'J-g9ZJha8FE', channel:'The Net Ninja',        duration:'35m',    durationSeconds:2100 },
+    { title:'Custom Hooks in 10 Minutes',                  videoId:'Jl4q2b7X3oQ', channel:'Web Dev Simplified',   duration:'10m',    durationSeconds:600  },
+    { title:'Writing Custom Hooks',                        videoId:'0c6znExIqRw', channel:'Fireship',             duration:'10m',    durationSeconds:600  },
+    { title:'Advanced React Hooks',                        videoId:'y0HseYIAiPw', channel:'Traversy Media',       duration:'50m',    durationSeconds:3000 },
+  ],
+  'REACT-301-7': [
+    { title:'Build a React App – Full Project',            videoId:'b9eMGE7QtTk', channel:'Traversy Media',       duration:'2h 00m', durationSeconds:7200 },
+    { title:'React Project Tutorial for Beginners',        videoId:'XH5OW46yJmE', channel:'Programming w/ Mosh', duration:'1h 00m', durationSeconds:3600 },
+    { title:'Build 15 React Projects',                     videoId:'a_7Z7C_JCyo', channel:'freeCodeCamp',         duration:'9h 00m', durationSeconds:32400 },
+    { title:'React Full App Walkthrough',                  videoId:'dpw9EHDh2bM', channel:'The Net Ninja',        duration:'4h 00m', durationSeconds:14400 },
+    { title:'React Capstone Project',                      videoId:'0riHps91AzE', channel:'Academind',            duration:'3h 00m', durationSeconds:10800 },
+  ],
+  // ── DATA-210 ──────────────────────────────────────────────────────────────
+  'DATA-210-1': [
+    { title:'Python Tutorial – Full Course',               videoId:'rfscVS0vtbw', channel:'freeCodeCamp',         duration:'4h 26m', durationSeconds:15960 },
+    { title:'Python Crash Course for Beginners',           videoId:'JJmcL1N2KQs', channel:'Traversy Media',       duration:'1h 30m', durationSeconds:5400 },
+    { title:'Python for Beginners',                        videoId:'t8pPdKYpowI', channel:'Programming w/ Mosh', duration:'6h 14m', durationSeconds:22440 },
+    { title:'Learn Python in 1 Hour',                      videoId:'kqtD5dpn9C8', channel:'Programming w/ Mosh', duration:'1h 00m', durationSeconds:3600 },
+    { title:'Python Full Course for Beginners',            videoId:'XKHEtdqhLK8', channel:'Bro Code',             duration:'12h',    durationSeconds:43200 },
+  ],
+  'DATA-210-2': [
+    { title:'Pandas Tutorial for Beginners',               videoId:'ZyhVh-qRZPA', channel:'Corey Schafer',        duration:'2h 00m', durationSeconds:7200 },
+    { title:'Data Analysis with Pandas',                   videoId:'e60ItwlZTKM', channel:'Keith Galli',           duration:'1h 00m', durationSeconds:3600 },
+    { title:'Learn Pandas in 30 Minutes',                  videoId:'PcvsOaixUh8', channel:'Tech With Tim',         duration:'30m',    durationSeconds:1800 },
+    { title:'Pandas Crash Course',                         videoId:'7eh4d9ejTnQ', channel:'Traversy Media',       duration:'40m',    durationSeconds:2400 },
+    { title:'Pandas for Data Analysis',                    videoId:'2uvysYbKdjM', channel:'Krish Naik',            duration:'2h 00m', durationSeconds:7200 },
+  ],
+  'DATA-210-3': [
+    { title:'SQL Tutorial – Full Course',                  videoId:'HXV3zeQKqGY', channel:'freeCodeCamp',         duration:'4h 20m', durationSeconds:15600 },
+    { title:'Learn SQL in 60 Minutes',                     videoId:'p3qvj9hO_Bo', channel:'Web Dev Simplified',   duration:'60m',    durationSeconds:3600 },
+    { title:'SQL for Beginners',                           videoId:'nWeW3sCmD2k', channel:'Amigoscode',            duration:'2h 00m', durationSeconds:7200 },
+    { title:'MySQL Beginner Tutorial',                     videoId:'7S_tz1z_5bA', channel:'Programming w/ Mosh', duration:'3h 00m', durationSeconds:10800 },
+    { title:'SQL Full Course',                             videoId:'vyBEGnkGEjQ', channel:'Simplilearn',           duration:'3h 30m', durationSeconds:12600 },
+  ],
+  'DATA-210-4': [
+    { title:'Advanced SQL Queries',                        videoId:'NrBJmtD0kEw', channel:'Alex The Analyst',     duration:'1h 10m', durationSeconds:4200 },
+    { title:'SQL Window Functions Tutorial',               videoId:'H6OTMoXjNiM', channel:'Alex The Analyst',     duration:'35m',    durationSeconds:2100 },
+    { title:'SQL Joins Explained',                         videoId:'9yeOJ0ZMUYw', channel:'Programming w/ Mosh', duration:'30m',    durationSeconds:1800 },
+    { title:'Complex SQL Queries',                         videoId:'1VoYLm9sMl4', channel:'Kudvenkat',             duration:'2h 00m', durationSeconds:7200 },
+    { title:'SQL for Data Science',                        videoId:'M-55BmjOuXY', channel:'Alex The Analyst',     duration:'4h 00m', durationSeconds:14400 },
+  ],
+  'DATA-210-5': [
+    { title:'Matplotlib Tutorial',                         videoId:'OZOOLe2imFo', channel:'Corey Schafer',        duration:'1h 00m', durationSeconds:3600 },
+    { title:'Data Visualization with Python',              videoId:'a9UrKTVEeZA', channel:'freeCodeCamp',         duration:'2h 00m', durationSeconds:7200 },
+    { title:'Seaborn Tutorial for Beginners',              videoId:'6GUZXDef2U0', channel:'Corey Schafer',        duration:'30m',    durationSeconds:1800 },
+    { title:'Python Data Visualization',                   videoId:'GPVsHOlRBBI', channel:'Tech With Tim',         duration:'1h 00m', durationSeconds:3600 },
+    { title:'Matplotlib Crash Course',                     videoId:'3Xc3CA655Y4', channel:'freeCodeCamp',         duration:'1h 00m', durationSeconds:3600 },
+  ],
+  'DATA-210-6': [
+    { title:'Data Analysis Project Python',                videoId:'r-uOLxNrNk8', channel:'freeCodeCamp',         duration:'4h 02m', durationSeconds:14520 },
+    { title:'End-to-End Data Science Project',             videoId:'fis26HvvDII', channel:'Krish Naik',            duration:'2h 00m', durationSeconds:7200 },
+    { title:'Data Analysis with Python',                   videoId:'gpuSHLX6yvk', channel:'Corey Schafer',        duration:'2h 00m', durationSeconds:7200 },
+    { title:'Python Data Analysis Course',                 videoId:'2uvysYbKdjM', channel:'Krish Naik',            duration:'3h 00m', durationSeconds:10800 },
+    { title:'Exploratory Data Analysis',                   videoId:'xi0vhXFPegw', channel:'Tech With Tim',         duration:'1h 00m', durationSeconds:3600 },
+  ],
+  'DATA-210-7': [
+    { title:'Python CSV Files Tutorial',                   videoId:'Uh2ebFW8OYM', channel:'Corey Schafer',        duration:'30m',    durationSeconds:1800 },
+    { title:'Reading Files in Python',                     videoId:'4mX0uPQFLDU', channel:'Tech With Tim',         duration:'30m',    durationSeconds:1800 },
+    { title:'Python File Handling',                        videoId:'aequTxAvQq4', channel:'Programming w/ Mosh', duration:'30m',    durationSeconds:1800 },
+    { title:'Working with JSON in Python',                 videoId:'9N6a-VLBa2I', channel:'Corey Schafer',        duration:'25m',    durationSeconds:1500 },
+    { title:'Python I/O Operations',                       videoId:'DmfgnrpM37A', channel:'Bro Code',             duration:'30m',    durationSeconds:1800 },
+  ],
+  // ── BACK-220 ──────────────────────────────────────────────────────────────
+  'BACK-220-1': [
+    { title:'Node.js Tutorial for Beginners',              videoId:'TlB_eWDSMt4', channel:'Programming w/ Mosh', duration:'1h 18m', durationSeconds:4680 },
+    { title:'Node.js Full Course',                         videoId:'Oe421EPjeBE', channel:'freeCodeCamp',         duration:'7h 40m', durationSeconds:27600 },
+    { title:'Node.js and Express Tutorial',                videoId:'G8uL0lFFoN0', channel:'The Net Ninja',        duration:'4h 00m', durationSeconds:14400 },
+    { title:'Build Node.js REST API',                      videoId:'vjf2a9PbIjY', channel:'Traversy Media',       duration:'40m',    durationSeconds:2400 },
+    { title:'Node.js for Beginners',                       videoId:'w-7RQ46RgxU', channel:'The Net Ninja',        duration:'1h 20m', durationSeconds:4800 },
+  ],
+  'BACK-220-2': [
+    { title:'Express JS Tutorial',                         videoId:'G8uL0lFFoN0', channel:'The Net Ninja',        duration:'4h 00m', durationSeconds:14400 },
+    { title:'Express in 15 Minutes',                       videoId:'SccSCuHhOw0', channel:'Web Dev Simplified',   duration:'15m',    durationSeconds:900  },
+    { title:'Build a REST API with Express',               videoId:'l8WPWK9mS5M', channel:'Web Dev Simplified',   duration:'30m',    durationSeconds:1800 },
+    { title:'Express Middleware Tutorial',                 videoId:'lY6icfhap2o', channel:'The Net Ninja',        duration:'40m',    durationSeconds:2400 },
+    { title:'Node Express REST API',                       videoId:'0d7cIfiydAc', channel:'Traversy Media',       duration:'50m',    durationSeconds:3000 },
+  ],
+  'BACK-220-3': [
+    { title:'MongoDB Crash Course',                        videoId:'2QQGWYe7IDU', channel:'Web Dev Simplified',   duration:'30m',    durationSeconds:1800 },
+    { title:'MongoDB in 30 Minutes',                       videoId:'SnqPyqRh4r4', channel:'Traversy Media',       duration:'30m',    durationSeconds:1800 },
+    { title:'MongoDB Tutorial for Beginners',              videoId:'J6mDkcqU_ZE', channel:'Programming w/ Mosh', duration:'30m',    durationSeconds:1800 },
+    { title:'Learn MongoDB',                               videoId:'-bt_y4Loofg', channel:'The Net Ninja',        duration:'4h 00m', durationSeconds:14400 },
+    { title:'MongoDB Full Course',                         videoId:'ExcRbA7fy5A', channel:'freeCodeCamp',         duration:'3h 10m', durationSeconds:11400 },
+  ],
+  'BACK-220-4': [
+    { title:'Mongoose Tutorial',                           videoId:'WDrU305J1yw', channel:'The Net Ninja',        duration:'2h 00m', durationSeconds:7200 },
+    { title:'Mongoose & Node.js',                          videoId:'5e1NEdfs4is', channel:'Traversy Media',       duration:'40m',    durationSeconds:2400 },
+    { title:'MongoDB with Mongoose',                       videoId:'v0t42xBIYIs', channel:'Programming w/ Mosh', duration:'30m',    durationSeconds:1800 },
+    { title:'Mongoose Schema & Models',                    videoId:'DZBGEVgL2eM', channel:'Traversy Media',       duration:'45m',    durationSeconds:2700 },
+    { title:'MongoDB and Mongoose Crash Course',           videoId:'ofme2o29ngU', channel:'Academind',            duration:'50m',    durationSeconds:3000 },
+  ],
+  'BACK-220-5': [
+    { title:'JWT Auth Tutorial',                           videoId:'7Q17ubqLfaM', channel:'Web Dev Simplified',   duration:'24m',    durationSeconds:1440 },
+    { title:'Node.js Authentication',                      videoId:'0D5EEKH97NA', channel:'Traversy Media',       duration:'1h 00m', durationSeconds:3600 },
+    { title:'JWT Authentication Explained',                videoId:'x5gLL8-M9Fo', channel:'The Net Ninja',        duration:'30m',    durationSeconds:1800 },
+    { title:'Node Auth with JWT and MongoDB',              videoId:'Vr-QHtbmd38', channel:'Academind',            duration:'2h 00m', durationSeconds:7200 },
+    { title:'Authentication & Authorization',              videoId:'b9eMGE7QtTk', channel:'Traversy Media',       duration:'50m',    durationSeconds:3000 },
+  ],
+  'BACK-220-6': [
+    { title:'REST API Best Practices',                     videoId:'MiyhAnfd08c', channel:'Web Dev Simplified',   duration:'18m',    durationSeconds:1080 },
+    { title:'API Design Principles',                       videoId:'_7UQPve99r4', channel:'Web Dev Simplified',   duration:'20m',    durationSeconds:1200 },
+    { title:'RESTful API Design',                          videoId:'qVTAB8Z2VmA', channel:'Traversy Media',       duration:'30m',    durationSeconds:1800 },
+    { title:'Node.js API Design',                          videoId:'2Smh3DQRXpg', channel:'Academind',            duration:'40m',    durationSeconds:2400 },
+    { title:'REST vs GraphQL',                             videoId:'PTfZcN20fro', channel:'Academind',            duration:'20m',    durationSeconds:1200 },
+  ],
+  'BACK-220-7': [
+    { title:'Node.js Full Tutorial',                       videoId:'qwfE7fSVaZM', channel:'freeCodeCamp',         duration:'8h 16m', durationSeconds:29760 },
+    { title:'Complete Node.js Course',                     videoId:'Oe421EPjeBE', channel:'freeCodeCamp',         duration:'7h 40m', durationSeconds:27600 },
+    { title:'Node.js and Express Masterclass',             videoId:'G8uL0lFFoN0', channel:'The Net Ninja',        duration:'4h 00m', durationSeconds:14400 },
+    { title:'Node.js REST API',                            videoId:'0d7cIfiydAc', channel:'Traversy Media',       duration:'50m',    durationSeconds:3000 },
+    { title:'Build a Full-Stack App',                      videoId:'7CqJlxBYj-M', channel:'Traversy Media',       duration:'1h 00m', durationSeconds:3600 },
+  ],
+  // ── DSA-110 ───────────────────────────────────────────────────────────────
+  'DSA-110-1': [
+    { title:'Data Structures Easy to Advanced',            videoId:'RBSGKlAvoiM', channel:'freeCodeCamp',         duration:'8h 00m', durationSeconds:28800 },
+    { title:'Data Structures Crash Course',                videoId:'DuDz6B4cqVc', channel:'CS Dojo',              duration:'40m',    durationSeconds:2400 },
+    { title:'Data Structures and Algorithms',              videoId:'oz9cEqFynHU', channel:'Programming w/ Mosh', duration:'2h 00m', durationSeconds:7200 },
+    { title:'Algorithms and Data Structures Tutorial',     videoId:'8hly31xKli0', channel:'freeCodeCamp',         duration:'8h 26m', durationSeconds:30360 },
+    { title:'Learn DSA with Python',                       videoId:'pkYVOmU3MgA', channel:'Bro Code',             duration:'5h 00m', durationSeconds:18000 },
+  ],
+  'DSA-110-2': [
+    { title:'Big O Notation Explained',                    videoId:'V6mKVRU1evU', channel:'CS Dojo',              duration:'18m',    durationSeconds:1080 },
+    { title:'Time Complexity of Algorithms',               videoId:'9TlHvipP5yA', channel:'CS Dojo',              duration:'18m',    durationSeconds:1080 },
+    { title:'Big O Notation – Complete Guide',             videoId:'Mo4vesaut8g', channel:'freeCodeCamp',         duration:'1h 50m', durationSeconds:6600 },
+    { title:'Algorithm Complexity Explained',              videoId:'itn09C2ZB9Y', channel:'Web Dev Simplified',   duration:'13m',    durationSeconds:780  },
+    { title:'Big O for Coding Interviews',                 videoId:'v4cd1O4zkGw', channel:'HackerRank',           duration:'8m',     durationSeconds:480  },
+  ],
+  'DSA-110-3': [
+    { title:'Sorting Algorithms Explained',                videoId:'g-SzeJ-BHOE', channel:'Reducible',            duration:'30m',    durationSeconds:1800 },
+    { title:'Bubble Sort, Merge Sort, Quick Sort',         videoId:'kgBjXUE_Nwc', channel:'CS Dojo',              duration:'18m',    durationSeconds:1080 },
+    { title:'Sorting Algorithms in JavaScript',            videoId:'ZZuD6iUe3Pc', channel:'Traversy Media',       duration:'30m',    durationSeconds:1800 },
+    { title:'Merge Sort Algorithm',                        videoId:'4VqmGXwpLqc', channel:'Abdul Bari',            duration:'20m',    durationSeconds:1200 },
+    { title:'Quick Sort Algorithm',                        videoId:'Hoixgm4-P4M', channel:'Abdul Bari',            duration:'18m',    durationSeconds:1080 },
+  ],
+  'DSA-110-4': [
+    { title:'Binary Trees – Explained',                    videoId:'oSWTXtMglKE', channel:'CS Dojo',              duration:'15m',    durationSeconds:900  },
+    { title:'Binary Search Tree – Full',                   videoId:'cySVml6e_Fc', channel:'CS Dojo',              duration:'18m',    durationSeconds:1080 },
+    { title:'Tree Data Structures',                        videoId:'GyrpoMmxfQQ', channel:'freeCodeCamp',         duration:'2h 00m', durationSeconds:7200 },
+    { title:'BST Insert and Search',                       videoId:'JnrbMQyGLiU', channel:'Programming w/ Mosh', duration:'30m',    durationSeconds:1800 },
+    { title:'Binary Search Trees – Full',                  videoId:'fAAZixBzIAI', channel:'freeCodeCamp',         duration:'45m',    durationSeconds:2700 },
+  ],
+  'DSA-110-5': [
+    { title:'Graph Data Structures Explained',             videoId:'tWVWeAqZ0WU', channel:'CS Dojo',              duration:'15m',    durationSeconds:900  },
+    { title:'BFS and DFS Explained',                       videoId:'pcKY4hjDrxk', channel:'CS Dojo',              duration:'15m',    durationSeconds:900  },
+    { title:'Graph Theory Crash Course',                   videoId:'oBt53YbR9Kk', channel:'freeCodeCamp',         duration:'5h 11m', durationSeconds:18660 },
+    { title:'Dijkstra Algorithm – Short',                  videoId:'GazC3A4OQTE', channel:'Computerphile',        duration:'9m',     durationSeconds:540  },
+    { title:'Graph Algorithms Crash Course',               videoId:'09_LlHjoEiY', channel:'freeCodeCamp',         duration:'7h 04m', durationSeconds:25440 },
+  ],
+  'DSA-110-6': [
+    { title:'Dynamic Programming Tutorial',                videoId:'vYquumk4nWw', channel:'CS Dojo',              duration:'17m',    durationSeconds:1020 },
+    { title:'DP for Beginners',                            videoId:'oBt53YbR9Kk', channel:'freeCodeCamp',         duration:'5h 11m', durationSeconds:18660 },
+    { title:'Top DP Problems Explained',                   videoId:'oBZgXUPYLXM', channel:'Back To Back SWE',     duration:'1h 00m', durationSeconds:3600 },
+    { title:'Dynamic Programming Patterns',                videoId:'DjYZk8nrXVY', channel:'NeetCode',             duration:'28m',    durationSeconds:1680 },
+    { title:'Memoization and Tabulation',                  videoId:'OQ5jsbhAv_M', channel:'freeCodeCamp',         duration:'1h 00m', durationSeconds:3600 },
+  ],
+  'DSA-110-7': [
+    { title:'Heaps Data Structure',                        videoId:'0wPlzMU-k00', channel:'CS Dojo',              duration:'15m',    durationSeconds:900  },
+    { title:'Priority Queue Explained',                    videoId:'wptevk0bshY', channel:'Abdul Bari',            duration:'18m',    durationSeconds:1080 },
+    { title:'Min Heap and Max Heap',                       videoId:'c1TpGp5VFRo', channel:'Back To Back SWE',     duration:'30m',    durationSeconds:1800 },
+    { title:'Heap Data Structure Tutorial',                videoId:'B7hVxCmfPtM', channel:'Programming w/ Mosh', duration:'20m',    durationSeconds:1200 },
+    { title:'Heap Sort Algorithm',                         videoId:'2DmK_H7IdTo', channel:'Abdul Bari',            duration:'15m',    durationSeconds:900  },
+  // ── AI-315 ───────────────────────────────────────────────────────────────
+  ],
+  'AI-315-1': [
+    { title:'Machine Learning Crash Course – Google',          videoId:'KNAWp2S3w94', channel:'Google Developers',   duration:'15h',    durationSeconds:54000 },
+    { title:'Machine Learning for Beginners (Full Course)',     videoId:'9VC4Mfm0ALE', channel:'freeCodeCamp',        duration:'10h',    durationSeconds:36000 },
+    { title:'Machine Learning Tutorial Python',                videoId:'gmvvaobm3AM', channel:'Tech With Tim',        duration:'30m',    durationSeconds:1800  },
+    { title:'Intro to Machine Learning',                       videoId:'ukzFI9rgwfU', channel:'Sentdex',              duration:'30m',    durationSeconds:1800  },
+    { title:'Machine Learning Specialization Overview',        videoId:'vStJoetOxJg', channel:'DeepLearning.AI',      duration:'2m',     durationSeconds:120   },
+  ],
+  'AI-315-2': [
+    { title:'Scikit-Learn Tutorial for Beginners',             videoId:'0B5eIE_1vpU', channel:'Tech With Tim',        duration:'1h 30m', durationSeconds:5400  },
+    { title:'Complete Scikit-Learn Tutorial',                  videoId:'rvVkVsG49uU', channel:'NeuralNine',           duration:'1h 00m', durationSeconds:3600  },
+    { title:'Feature Engineering Tutorial',                    videoId:'i6_vPDtGkAA', channel:'Krish Naik',           duration:'1h 00m', durationSeconds:3600  },
+    { title:'Feature Selection Methods in Python',             videoId:'rBuB9jVMnlc', channel:'Krish Naik',           duration:'50m',    durationSeconds:3000  },
+    { title:'Scikit-Learn Pipelines',                          videoId:'irHhDMbw3xo', channel:'Corey Schafer',        duration:'30m',    durationSeconds:1800  },
+  ],
+  'AI-315-3': [
+    { title:'StatQuest – Random Forest Explained',             videoId:'J4Wdy0Wc_xQ', channel:'StatQuest',            duration:'17m',    durationSeconds:1020  },
+    { title:'Decision Trees Explained',                        videoId:'ZVR2Way4nwQ', channel:'StatQuest',            duration:'18m',    durationSeconds:1080  },
+    { title:'Model Selection in Machine Learning',             videoId:'TJveOYsK6MY', channel:'Sentdex',              duration:'40m',    durationSeconds:2400  },
+    { title:'Cross Validation Explained',                      videoId:'fSytzGwwBVw', channel:'StatQuest',            duration:'6m',     durationSeconds:360   },
+    { title:'Overfitting and Underfitting',                    videoId:'dBLZg-RqoLg', channel:'StatQuest',            duration:'7m',     durationSeconds:420   },
+  ],
+  'AI-315-4': [
+    { title:'Accuracy, Precision, Recall and F1',              videoId:'j6pOfkJPVEQ', channel:'Krish Naik',           duration:'18m',    durationSeconds:1080  },
+    { title:'Confusion Matrix Explained',                      videoId:'Kdsp6soqA7o', channel:'StatQuest',            duration:'9m',     durationSeconds:540   },
+    { title:'ROC and AUC Explained',                           videoId:'4jRBRDbJemM', channel:'StatQuest',            duration:'16m',    durationSeconds:960   },
+    { title:'ML Model Evaluation Metrics',                     videoId:'LbX4X71-TFI', channel:'Krish Naik',           duration:'45m',    durationSeconds:2700  },
+    { title:'How to Evaluate ML Models',                       videoId:'85dtiMz9tSo', channel:'DataSchool',           duration:'25m',    durationSeconds:1500  },
+  ],
+  'AI-315-5': [
+    { title:'AI Fairness and Bias',                            videoId:'59bMh59JQDo', channel:'Google Developers',    duration:'30m',    durationSeconds:1800  },
+    { title:'Responsible AI Practices',                        videoId:'UG_X_7g63rY', channel:'Google Developers',   duration:'35m',    durationSeconds:2100  },
+    { title:'Ethics in AI',                                    videoId:'aGwYtUzMQUk', channel:'IBM Technology',       duration:'5m',     durationSeconds:300   },
+    { title:'Algorithmic Bias in Machine Learning',            videoId:'gV0_raKR2UQ', channel:'MIT OpenCourseWare',   duration:'1h 15m', durationSeconds:4500  },
+    { title:'Fairness in Machine Learning',                    videoId:'eBG0F9UkDrg', channel:'Computerphile',        duration:'13m',    durationSeconds:780   },
+  ],
+  'AI-315-6': [
+    { title:'Data Preprocessing in Python',                    videoId:'ZoXI_RXE260', channel:'Krish Naik',           duration:'1h 00m', durationSeconds:3600  },
+    { title:'Handling Missing Data in Python',                 videoId:'JLWe4oTPNLA', channel:'Corey Schafer',        duration:'30m',    durationSeconds:1800  },
+    { title:'Data Cleaning in Python',                         videoId:'ysHiMVDaFoo', channel:'Alex The Analyst',     duration:'30m',    durationSeconds:1800  },
+    { title:'Scaling and Normalisation',                       videoId:'0cwQ3g3hJGo', channel:'Krish Naik',           duration:'20m',    durationSeconds:1200  },
+    { title:'Encoding Categorical Variables',                  videoId:'589nCGeWG1w', channel:'Krish Naik',           duration:'25m',    durationSeconds:1500  },
+  ],
+  'AI-315-7': [
+    { title:'Flask for ML Model Deployment',                   videoId:'UbCWoMf80PY', channel:'Krish Naik',           duration:'55m',    durationSeconds:3300  },
+    { title:'Deploy ML Model with Streamlit',                  videoId:'xl0N7tHiwlw', channel:'Data Professor',       duration:'30m',    durationSeconds:1800  },
+    { title:'FastAPI for Machine Learning',                    videoId:'h5wLuVDr0oc', channel:'AssemblyAI',           duration:'25m',    durationSeconds:1500  },
+    { title:'MLflow Model Tracking',                           videoId:'859OxXrt9z8', channel:'Weights & Biases',     duration:'45m',    durationSeconds:2700  },
+    { title:'Deploying ML Models to Production',               videoId:'D_jVc4OqFVs', channel:'Krish Naik',           duration:'1h 00m', durationSeconds:3600  },
+  ],
+  // ── DEMO-101 (Introduction to Web Development Demo) ─────────────────────
+  'DEMO-101-1': [
+    { title:'HTML Tutorial for Beginners',                 videoId:'it1rTvBcfRg', channel:'Programming w/ Mosh', duration:'1h',     durationSeconds:3600  },
+    { title:'HTML Crash Course for Absolute Beginners',    videoId:'UB1O30fR-EE', channel:'Traversy Media',       duration:'1h',     durationSeconds:3600  },
+    { title:'HTML Full Course – Build a Website',          videoId:'mU6anWqZJcc', channel:'SuperSimpleDev',       duration:'6h 31m', durationSeconds:23460 },
+    { title:'Learn HTML in 1 Hour',                        videoId:'MDLn5-zSQQI', channel:'Bro Code',             duration:'1h',     durationSeconds:3600  },
+    { title:'HTML for Beginners Tutorial',                 videoId:'EiNiSFIPIQE', channel:'The Net Ninja',        duration:'30m',    durationSeconds:1800  },
+  ],
+  'DEMO-101-2': [
+    { title:'CSS Crash Course for Absolute Beginners',     videoId:'yfoY53QXEnI', channel:'Traversy Media',       duration:'1h 25m', durationSeconds:5100  },
+    { title:'CSS Tutorial for Beginners',                  videoId:'wRNinF7YQqQ', channel:'The Net Ninja',        duration:'4h 30m', durationSeconds:16200 },
+    { title:'Learn CSS in 20 Minutes',                     videoId:'1PnVor36_40', channel:'Web Dev Simplified',   duration:'20m',    durationSeconds:1200  },
+    { title:'CSS Full Course for Beginners',               videoId:'G3e-cpL7ofc', channel:'Dave Gray',            duration:'11h 25m',durationSeconds:41100 },
+    { title:'CSS Basics',                                  videoId:'nu_pCVPKzTk', channel:'SuperSimpleDev',       duration:'11h',    durationSeconds:39600 },
+  ],
+  'DEMO-101-3': [
+    { title:'JavaScript Tutorial for Beginners',           videoId:'W6NZfCO5SIk', channel:'Programming w/ Mosh', duration:'1h',     durationSeconds:3600  },
+    { title:'JavaScript Crash Course for Beginners',       videoId:'hdI2bqOjy3c', channel:'Traversy Media',       duration:'1h 40m', durationSeconds:6000  },
+    { title:'JavaScript Full Course for Beginners',        videoId:'lfmg-EJ8gm4', channel:'Bro Code',             duration:'12h',    durationSeconds:43200 },
+    { title:'Learn JavaScript in 1 Hour',                  videoId:'W6NZfCO5SIk', channel:'Programming w/ Mosh', duration:'1h',     durationSeconds:3600  },
+    { title:'JavaScript Tutorial for Beginners',           videoId:'EerdGm-ehJQ', channel:'The Net Ninja',        duration:'9h 55m', durationSeconds:35700 },
+  ],
+  // ── WEB-102 (Java Advanced) ───────────────────────────────────────────────
+  'WEB-102-1': [
+    { title:'Advanced Java Programming Tutorial',          videoId:'Ae-r8hsbPUo', channel:'freeCodeCamp',         duration:'10h',    durationSeconds:36000 },
+    { title:'Java Advanced Concepts',                      videoId:'GoXwIVyNvX0', channel:'Programming w/ Mosh', duration:'2h 30m', durationSeconds:9000  },
+    { title:'Java Collections Framework',                  videoId:'GdAon80-0KA', channel:'Amigoscode',            duration:'38m',    durationSeconds:2280  },
+    { title:'Java Multithreading and Concurrency',         videoId:'r_MbozD32eo', channel:'Amigoscode',            duration:'52m',    durationSeconds:3120  },
+    { title:'Java Design Patterns Full Course',            videoId:'v9ejT8FO-7I', channel:'freeCodeCamp',         duration:'1h 52m', durationSeconds:6720  },
+  ],
+};
+
+/**
+ * Returns the curated video modules for a given course code, with alternatives
+ * merged into each module.  Shape of each returned module:
+ *   { id, title, videoId, channel, duration, durationSeconds, topic,
+ *     alternatives: [{ title, videoId, channel, duration, durationSeconds }] }
+ *
+ * The backend track-video endpoint accepts any videoId that is either the
+ * primary videoId OR appears in the module's alternatives array.
+ * Completion requires watching ≥90% of ANY ONE such video.
  */
 function getCourseVideos(courseCode, skills = []) {
   const code = String(courseCode || '').toUpperCase().trim();
-  if (CURATED_LIBRARY[code]) return CURATED_LIBRARY[code];
+  const base = CURATED_LIBRARY[code];
+  if (base) {
+    return base.map(function (mod) {
+      const alts = ALTERNATIVES[code + '-' + mod.id] || [];
+      return Object.assign({}, mod, { alternatives: alts });
+    });
+  }
 
   const GENERIC = {
     html:       { title:'HTML & CSS Full Course',      videoId:'pQN-pnXPaVg', durationSeconds:7320  },
@@ -376,8 +782,10 @@ function getCourseVideos(courseCode, skills = []) {
 
   return (skills.length ? skills : ['javascript']).slice(0, 7).map((skill, i) => {
     const g = GENERIC[skill.toLowerCase()] || { title:`${skill} Tutorial`, videoId:'PkZNo7MFNFg', durationSeconds:3600 };
-    return { id:i+1, title:g.title, videoId:g.videoId, channel:'freeCodeCamp',
-             duration:'Full Course', durationSeconds:g.durationSeconds, topic:skill };
+    const moduleId = i + 1;
+    return { id:moduleId, title:g.title, videoId:g.videoId, channel:'freeCodeCamp',
+             duration:'Full Course', durationSeconds:g.durationSeconds, topic:skill,
+             alternatives: ALTERNATIVES[code + '-' + moduleId] || [] };
   });
 }
 
@@ -387,4 +795,173 @@ async function getCourses(skill) {
   return fallback.map(v => ({ title:v.title, url:`https://www.youtube.com/watch?v=${v.videoId}`, thumbnail:'' }));
 }
 
-module.exports = { getCourseVideos, getCourses, CURATED_LIBRARY };
+
+// ─── YouTube Data API v3 search ──────────────────────────────────────────────
+//
+// Design goals:
+//   1. One API call per unique normalised query (cache TTL 24 h, shared across all students).
+//   2. In-flight deduplication — concurrent identical queries share one pending Promise.
+//   3. Quota-exhausted guard — once a 403 quota error is received, no further API
+//      calls are made until midnight UTC; cached results are still served normally.
+//   4. Single search.list call per cache miss — snippet already contains thumbnail,
+//      title, channel.  A second videos.list call for contentDetails is skipped;
+//      durationSeconds defaults to 0 (the 90%-gate falls back gracefully).
+//   5. Fixed 25 results per request.  Pagination is handled by slicing the cached
+//      array — no extra API call per page.
+//   6. Next-page-token returned to the route so the caller can request the genuine
+//      YouTube next page only when the student explicitly clicks Load More AND the
+//      current slice is exhausted.
+
+const PAGE_SIZE          = 25;          // results fetched per YouTube API call
+const CACHE_TTL_MS       = 24 * 60 * 60 * 1000;  // 24 hours
+
+// Shared result cache  { key → { ts, results, nextPageToken } }
+const _searchCache  = new Map();
+
+// In-flight promise map  { key → Promise }  — prevents duplicate simultaneous requests
+const _inflight     = new Map();
+
+// Quota guard.  Once set, all search calls return _error:'quota' immediately
+// until this timestamp is reached (reset to midnight UTC on first quota hit).
+let _quotaExhaustedUntil = 0;
+
+/** Returns midnight UTC for today, as a Unix timestamp (ms). */
+function _midnightUTC() {
+  const d = new Date();
+  d.setUTCHours(24, 0, 0, 0);
+  return d.getTime();
+}
+
+/**
+ * Normalise a search query:
+ *   - trim whitespace
+ *   - collapse internal whitespace runs to a single space
+ *   - lowercase for cache-key purposes (original mixed-case is kept for the API request)
+ */
+function _normKey(q) {
+  return q.trim().replace(/\s+/g, ' ').toLowerCase();
+}
+
+/**
+ * searchYouTube(query, pageToken)
+ *
+ * query     – the search string to send to YouTube
+ * pageToken – optional YouTube nextPageToken for genuine page 2+
+ *
+ * Returns:
+ *   Array of video objects on success
+ *   { _error, reason } on failure
+ *
+ * Cache key: normKey(query) + '|' + (pageToken || 'p1')
+ * This means page 1 and page 2 are cached separately, but
+ * multiple students requesting the same page hit the same entry.
+ */
+async function searchYouTube(query, pageToken) {
+  // ── API key check (fast, no I/O) ─────────────────────────────────────────
+  const apiKey = process.env.YOUTUBE_API_KEY;
+  if (!apiKey) return { _error: 'not_configured' };
+
+  // ── Cache lookup FIRST — serve cached results even during quota exhaustion ─
+  const cacheKey = _normKey(query) + '|' + (pageToken || 'p1');
+  const cached   = _searchCache.get(cacheKey);
+  if (cached && Date.now() - cached.ts < CACHE_TTL_MS) {
+    return { results: cached.results, nextPageToken: cached.nextPageToken || null };
+  }
+
+  // ── Quota guard — only blocks NEW API calls, not cached responses ─────────
+  if (_quotaExhaustedUntil && Date.now() < _quotaExhaustedUntil) {
+    return { _error: 'quota', reason: 'Daily quota exhausted. Resets at midnight UTC.' };
+  }
+
+  // ── In-flight deduplication ───────────────────────────────────────────────
+  if (_inflight.has(cacheKey)) return _inflight.get(cacheKey);
+
+  const promise = _doSearch(query, pageToken, apiKey, cacheKey);
+  _inflight.set(cacheKey, promise);
+  promise.finally(() => _inflight.delete(cacheKey));
+  return promise;
+}
+
+async function _doSearch(query, pageToken, apiKey, cacheKey) {
+  try {
+    let url = 'https://www.googleapis.com/youtube/v3/search'
+      + '?part=snippet'
+      + '&q='              + encodeURIComponent(query.trim())
+      + '&type=video'
+      + '&relevanceLanguage=en'
+      + '&maxResults='     + PAGE_SIZE
+      + '&safeSearch=strict'
+      + '&key='            + apiKey;
+    if (pageToken) url += '&pageToken=' + encodeURIComponent(pageToken);
+
+    const res = await fetch(url, { signal: AbortSignal.timeout(10000) });
+
+    if (!res.ok) {
+      const body   = await res.json().catch(() => ({}));
+      const reason = body && body.error && body.error.message
+        ? body.error.message
+        : String(res.status);
+      if (res.status === 403) {
+        // Mark quota exhausted until midnight UTC — no more calls today
+        _quotaExhaustedUntil = _midnightUTC();
+        console.warn('[YouTube] Quota exhausted — suppressing API calls until midnight UTC.');
+        return { _error: 'quota', reason };
+      }
+      if (res.status === 400) return { _error: 'invalid_key', reason };
+      return { _error: 'api_error', reason };
+    }
+
+    const data          = await res.json();
+    const rawItems      = data.items || [];
+    const nextPageToken = data.nextPageInfo
+      ? data.nextPageInfo.nextPageToken
+      : (data.nextPageToken || null);
+
+    const results = rawItems.map(function (item) {
+      const vid  = item.id && item.id.videoId;
+      const snip = item.snippet || {};
+      const thumb = snip.thumbnails
+        ? (snip.thumbnails.medium || snip.thumbnails.default || {}).url || ''
+        : '';
+      return {
+        videoId:         vid  || '',
+        title:           snip.title        || 'Untitled',
+        channel:         snip.channelTitle || '',
+        thumbnail:       thumb,
+        durationSeconds: 0,      // not fetched — avoids second API call
+        duration:        'Video',
+        topic:           '',
+      };
+    }).filter(function (v) { return v.videoId; });
+
+    _searchCache.set(cacheKey, { ts: Date.now(), results, nextPageToken });
+    return { results, nextPageToken };
+  } catch (err) {
+    console.warn('[YouTube] searchYouTube error:', err.message);
+    return { _error: 'network', reason: err.message };
+  }
+}
+
+function isoToSeconds(iso) {
+  if (!iso) return 0;
+  const m = iso.match(/PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?/);
+  if (!m) return 0;
+  return (Number(m[1] || 0) * 3600) + (Number(m[2] || 0) * 60) + Number(m[3] || 0);
+}
+
+function secondsToHuman(secs) {
+  if (!secs) return 'Unknown';
+  const h = Math.floor(secs / 3600);
+  const m = Math.floor((secs % 3600) / 60);
+  const s = secs % 60;
+  if (h > 0) return h + 'h ' + m + 'm';
+  if (m > 0) return m + 'm';
+  return s + 's';
+}
+
+/** Expose quota state so the route can include it in the response. */
+function isQuotaExhausted() {
+  return _quotaExhaustedUntil > 0 && Date.now() < _quotaExhaustedUntil;
+}
+
+module.exports = { getCourseVideos, getCourses, CURATED_LIBRARY, searchYouTube, isQuotaExhausted };

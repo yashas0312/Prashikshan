@@ -1,0 +1,62 @@
+﻿classDiagram
+    class User {
+        +String name
+        +String email
+        +String role
+        +SkillProfile[] skillProfile
+        +CreditRecord[] credits
+        +Boolean isAssessed
+        +String branch
+        +Number cgpa
+    }
+    class Assessment {
+        +ObjectId student
+        +Question[] questions
+        +Result[] results
+        +String status
+        +Date expiresAt
+    }
+    class Enrollment {
+        +ObjectId student
+        +ObjectId course
+        +Number progress
+        +String status
+        +WatchedVideo[] watchedVideos
+        +String certificateId
+    }
+    class Course {
+        +String code
+        +String title
+        +String[] skills
+        +String level
+        +Number credits
+        +Video[] videos
+    }
+    class Application {
+        +ObjectId internship
+        +ObjectId student
+        +Buffer resumeData
+        +Buffer progressReportData
+        +String status
+        +Timeline[] timeline
+    }
+    class Certificate {
+        +String certificateId
+        +ObjectId student
+        +ObjectId course
+        +Date issuedAt
+        +String pdfUrl
+    }
+    class Resume {
+        +ObjectId student
+        +Personal personal
+        +String summary
+        +Education[] education
+        +SkillCategory[] skillCategories
+    }
+    User "1" --> "0..*" Assessment
+    User "1" --> "0..*" Enrollment
+    User "1" --> "0..*" Application
+    User "1" --> "0..*" Certificate
+    User "1" --> "0..1" Resume
+    Enrollment "0..*" --> "1" Course

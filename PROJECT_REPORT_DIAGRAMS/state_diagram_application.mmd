@@ -1,0 +1,12 @@
+﻿stateDiagram-v2
+    [*] --> Applied : Student submits application
+    Applied --> Shortlisted : Partner opens application
+    Shortlisted --> Interview : Partner schedules interview
+    Shortlisted --> Rejected : Partner rejects
+    Interview --> Offered : Partner makes offer
+    Interview --> Rejected : Partner rejects
+    Offered --> Accepted : Student accepts offer
+    Accepted --> InProgress : Internship begins
+    InProgress --> Completed : Partner marks complete with grade
+    Completed --> [*] : Credits awarded to student ledger
+    Rejected --> [*]

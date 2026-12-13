@@ -70,6 +70,19 @@ function LearningPlayer({ course, enrollment, onClose, onProgressUpdate }) {
   );
   const [watchPct, setWatchPct] = useState({});
 
+  // ── Discover / YouTube search state ──────────────────────────────────────
+  const [sidebarTab, setSidebarTab]           = useState('modules'); // 'modules' | 'discover'
+  const [searchQuery, setSearchQuery]         = useState('');
+  const [searchResults, setSearchResults]     = useState(null);   // null = not fetched yet
+  const [searchLoading, setSearchLoading]     = useState(false);
+  const [searchError, setSearchError]         = useState('');
+  const [searchNextToken, setSearchNextToken] = useState(null);   // YouTube nextPageToken
+  const [quotaExhausted, setQuotaExhausted]   = useState(false);
+  // Track the last query that was actually submitted to avoid duplicate API calls
+  const lastSubmittedQuery = useRef('');
+  // The video currently loaded in the player (may be curated or dynamic)
+  const [activeVideo, setActiveVideo]         = useState(null);
+
   const iframeRef   = useRef(null);
   const pollRef     = useRef(null);
   const reportedRef = useRef(new Set());
@@ -137,27 +150,46 @@ function LearningPlayer({ course, enrollment, onClose, onProgressUpdate }) {
 
   async function reportWatched(video, watchTimeSeconds) {
     if (!enrollmentId) return;
+    // Determine if this is a curated module or a dynamically discovered video.
+    // Curated videos have an `id` field (sequential number set by the library).
+    const isCurated = videos.some((v) => v.videoId === video.videoId);
     try {
-      const resp = await api(`/courses/enrollments/${enrollmentId}/track-video`, {
-        method: 'POST',
-        body: { videoId: video.videoId, watchTimeSeconds },
-      });
-      setWatchedIds((prev) => new Set([...prev, video.videoId]));
-      onProgressUpdate(enrollmentId, resp.progress);
-      if (resp.completed) { setCompleting(true); setCertResult(resp); setNotice(''); }
-      else setNotice(`Module "${video.topic}" marked complete. ${resp.watchedCount}/${resp.totalVideos} done.`);
+      if (isCurated) {
+        // Existing curated path — counts toward course completion
+        const resp = await api(`/courses/enrollments/${enrollmentId}/track-video`, {
+          method: 'POST',
+          body: { videoId: video.videoId, watchTimeSeconds },
+        });
+        setWatchedIds((prev) => new Set([...prev, video.videoId]));
+        onProgressUpdate(enrollmentId, resp.progress);
+        if (resp.completed) { setCompleting(true); setCertResult(resp); setNotice(''); }
+        else setNotice(`Module "${video.topic}" marked complete. ${resp.watchedCount}/${resp.totalVideos} done.`);
+      } else {
+        // Discovered video — supplementary, does not affect completion total
+        const resp = await api(`/courses/enrollments/${enrollmentId}/track-dynamic-video`, {
+          method: 'POST',
+          body: {
+            videoId:         video.videoId,
+            watchTimeSeconds,
+            durationSeconds: video.durationSeconds || 0,
+          },
+        });
+        setWatchedIds((prev) => new Set([...prev, video.videoId]));
+        onProgressUpdate(enrollmentId, resp.progress);
+        setNotice(`"${video.title.slice(0, 50)}" marked as watched.`);
+      }
     } catch (e) {
       reportedRef.current.delete(video.videoId);
       console.warn('[Player] track-video error:', e.message);
     }
   }
 
-  // Reset polling when active video changes
+  // Reset polling when the active video changes (curated index OR discovered video)
   useEffect(() => {
     stopPolling();
     activeVideoRef.current = null;
     // iframe will call handleIframeLoad on load
-  }, [activeIdx]);
+  }, [activeIdx, activeVideo]); // eslint-disable-line
 
   // Cleanup
   useEffect(() => () => stopPolling(), []);
@@ -170,9 +202,18 @@ function LearningPlayer({ course, enrollment, onClose, onProgressUpdate }) {
   }, [onClose]);
 
   const totalVideos  = videos.length;
-  const watchedCount = watchedIds.size;
+  // Progress counter shows completed modules: a module is done when any of its
+  // videos (primary or alternative) has been watched. This matches the backend logic.
+  const curatedWatchedCount = videos.filter(v => {
+    if (watchedIds.has(v.videoId)) return true;
+    if ((v.alternatives || []).some(a => watchedIds.has(a.videoId))) return true;
+    return false;
+  }).length;
+  const watchedCount = curatedWatchedCount;
   const progress     = totalVideos > 0 ? Math.round((watchedCount / totalVideos) * 100) : 0;
-  const activeVideo  = videos[activeIdx];
+  // activeVideo is now state — it can be a curated video OR a discovered one
+  // Fallback to current curated index if state not yet set
+  const currentVideo = activeVideo || videos[activeIdx];
   const lc           = levelColor(course.level);
 
   return (
@@ -292,7 +333,7 @@ function LearningPlayer({ course, enrollment, onClose, onProgressUpdate }) {
                 display:'grid', placeItems:'center', color:'#6a7d6e',
                 fontSize:13, fontWeight:700,
               }}>Loading modules…</div>
-            ) : activeVideo ? (
+            ) : currentVideo ? (
               <div style={{
                 position:'relative', paddingBottom:'56.25%',
                 height:0, borderRadius:8, overflow:'hidden',
@@ -300,12 +341,12 @@ function LearningPlayer({ course, enrollment, onClose, onProgressUpdate }) {
               }}>
                 <iframe
                   ref={iframeRef}
-                  key={activeVideo.videoId}
-                  src={`https://www.youtube-nocookie.com/embed/${activeVideo.videoId}?enablejsapi=1&rel=0&modestbranding=1&origin=${encodeURIComponent(window.location.origin)}`}
-                  title={activeVideo.title}
+                  key={currentVideo.videoId}
+                  src={`https://www.youtube-nocookie.com/embed/${currentVideo.videoId}?enablejsapi=1&rel=0&modestbranding=1&origin=${encodeURIComponent(window.location.origin)}`}
+                  title={currentVideo.title}
                   allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
                   allowFullScreen
-                  onLoad={() => handleIframeLoad(activeVideo)}
+                  onLoad={() => handleIframeLoad(currentVideo)}
                   style={{
                     position:'absolute', top:0, left:0,
                     width:'100%', height:'100%', border:'none',
@@ -320,17 +361,19 @@ function LearningPlayer({ course, enrollment, onClose, onProgressUpdate }) {
             )}
 
             {/* Now-playing info */}
-            {activeVideo && (
+            {currentVideo && (
               <div style={{ marginTop:12 }}>
                 <p className="eyebrow" style={{ marginBottom:3 }}>
-                  Module {activeVideo.id} · {activeVideo.topic}
+                  {currentVideo.id ? `Module ${currentVideo.id} · ` : ''}
+                  {currentVideo.topic || 'Supplementary'}
+                  {!currentVideo.id && <span style={{ marginLeft:6, fontSize:8, padding:'2px 5px', background:'#e0f0e8', color:'#2b6040', borderRadius:3, fontWeight:800 }}>DISCOVER</span>}
                 </p>
                 <h3 style={{ margin:'0 0 4px', fontSize:14, color:'#1e3829', lineHeight:1.35 }}>
-                  {activeVideo.title}
+                  {currentVideo.title}
                 </h3>
                 <small style={{ color:'#7a8a7c', fontSize:10 }}>
-                  {activeVideo.channel} · {activeVideo.duration}
-                  {activeVideo.durationSeconds > 0 &&
+                  {currentVideo.channel} · {currentVideo.duration}
+                  {currentVideo.durationSeconds > 0 &&
                     ` · Watch ≥90% to mark complete`}
                 </small>
               </div>
@@ -367,64 +410,157 @@ function LearningPlayer({ course, enrollment, onClose, onProgressUpdate }) {
             </div>
           </div>
 
-          {/* RIGHT — Playlist sidebar */}
+          {/* RIGHT — Playlist sidebar with Modules + Discover tabs */}
           <div style={{
             borderLeft:'1px solid #e2ebe0', overflowY:'auto',
             background:'#f8faf6', display:'flex', flexDirection:'column',
           }}>
+            {/* Tab bar */}
             <div style={{
-              padding:'13px 15px 9px', borderBottom:'1px solid #e2ebe0', flexShrink:0,
+              display:'flex', borderBottom:'1px solid #e2ebe0', flexShrink:0, background:'#f2f7f0',
             }}>
-              <p className="eyebrow" style={{ margin:0 }}>Course Modules</p>
-              <small style={{ color:'#7a8a7c', fontSize:10 }}>
-                {totalVideos} videos · auto-tracked at ≥90%
-              </small>
+              {[['modules','📚 Modules'],['discover','🎬 Alternatives']].map(([tab, label]) => (
+                <button key={tab} onClick={() => setSidebarTab(tab)} style={{
+                  flex:1, padding:'10px 6px', border:'none', cursor:'pointer', fontSize:10, fontWeight:800,
+                  background: sidebarTab === tab ? '#fff' : 'transparent',
+                  color: sidebarTab === tab ? '#1c563e' : '#6a7d6e',
+                  borderBottom: sidebarTab === tab ? '2px solid #1c563e' : '2px solid transparent',
+                }}>{label}</button>
+              ))}
             </div>
 
-            <div style={{ flex:1, overflowY:'auto' }}>
-              {loadingVids ? (
-                <div style={{ padding:20, color:'#8a968c', fontSize:12 }}>Loading…</div>
-              ) : (
-                videos.map((video, idx) => {
-                  const isActive = idx === activeIdx;
-                  const isDone   = watchedIds.has(video.videoId);
-                  const pct      = watchPct[video.videoId] || 0;
-                  return (
-                    <button
-                      key={video.videoId}
-                      onClick={() => setActiveIdx(idx)}
-                      style={{
-                        width:'100%', textAlign:'left', border:'none',
-                        cursor:'pointer', padding:'11px 13px',
-                        borderBottom:'1px solid #eaf0e7',
-                        background: isActive ? '#edf5e9' : 'transparent',
-                        transition:'background .15s',
-                        display:'flex', gap:9, alignItems:'flex-start',
-                      }}>
-                      <div style={{ paddingTop:2 }}>
-                        <Tick done={isDone} pct={isDone ? 100 : pct} />
-                      </div>
-                      <div style={{ minWidth:0 }}>
-                        <p style={{
-                          margin:'0 0 1px', fontSize:11, fontWeight:800,
-                          color: isDone ? '#2b7550' : isActive ? '#1c563e' : '#2e4437',
-                          overflow:'hidden', textOverflow:'ellipsis',
-                          display:'-webkit-box', WebkitLineClamp:2,
-                          WebkitBoxOrient:'vertical',
+            {/* ── MODULES TAB ── */}
+            {sidebarTab === 'modules' && (<>
+              <div style={{ padding:'10px 14px 7px', borderBottom:'1px solid #e2ebe0', flexShrink:0 }}>
+                <p className="eyebrow" style={{ margin:0 }}>Course Modules</p>
+                <small style={{ color:'#7a8a7c', fontSize:10 }}>
+                  {totalVideos} required · complete any 1 video per module at ≥90%
+                </small>
+              </div>
+
+              <div style={{ flex:1, overflowY:'auto' }}>
+                {loadingVids ? (
+                  <div style={{ padding:20, color:'#8a968c', fontSize:12 }}>Loading…</div>
+                ) : (
+                  videos.map((video, idx) => {
+                    // Module is done if primary OR any alternative has been watched
+                    const moduleVideoIds = [video.videoId, ...(video.alternatives || []).map(a => a.videoId)];
+                    const isDone   = moduleVideoIds.some(vid => watchedIds.has(vid));
+                    const isActive = moduleVideoIds.includes(currentVideo?.videoId);
+                    const pct      = watchPct[currentVideo?.videoId] || 0;
+                    const hasAlts  = (video.alternatives || []).length > 0;
+                    return (
+                      <button
+                        key={video.videoId}
+                        onClick={() => { setActiveIdx(idx); setActiveVideo(video); }}
+                        style={{
+                          width:'100%', textAlign:'left', border:'none',
+                          cursor:'pointer', padding:'11px 13px',
+                          borderBottom:'1px solid #eaf0e7',
+                          background: isActive ? '#edf5e9' : 'transparent',
+                          transition:'background .15s',
+                          display:'flex', gap:9, alignItems:'flex-start',
                         }}>
-                          {video.id}. {video.title}
-                        </p>
-                        <span style={{ fontSize:9, color:'#7a8a7c' }}>
-                          {video.topic} · {video.duration}
-                        </span>
-                      </div>
-                    </button>
-                  );
-                })
-              )}
-            </div>
+                        <div style={{ paddingTop:2 }}>
+                          <Tick done={isDone} pct={isDone ? 100 : (isActive ? pct : 0)} />
+                        </div>
+                        <div style={{ minWidth:0, flex:1 }}>
+                          <p style={{
+                            margin:'0 0 1px', fontSize:11, fontWeight:800,
+                            color: isDone ? '#2b7550' : isActive ? '#1c563e' : '#2e4437',
+                            overflow:'hidden', textOverflow:'ellipsis',
+                            display:'-webkit-box', WebkitLineClamp:2,
+                            WebkitBoxOrient:'vertical',
+                          }}>
+                            {video.id}. {video.topic}
+                          </p>
+                          <span style={{ fontSize:9, color:'#7a8a7c' }}>
+                            {video.duration}
+                            {hasAlts && <span style={{ marginLeft:6, color:'#4d8b52', fontWeight:700 }}>+{video.alternatives.length} options</span>}
+                          </span>
+                        </div>
+                      </button>
+                    );
+                  })
+                )}
+              </div>
+            </>)}
 
-            {/* Sidebar footer */}
+            {/* ── ALTERNATIVES TAB ── */}
+            {/* Shows curated alternative videos for the selected module. No API calls. */}
+            {sidebarTab === 'discover' && (<>
+              <div style={{ padding:'10px 14px 7px', borderBottom:'1px solid #e2ebe0', flexShrink:0 }}>
+                <p className="eyebrow" style={{ margin:0 }}>
+                  {currentVideo?.topic || 'Select a module'} · Alternative Choices
+                </p>
+                <small style={{ color:'#7a8a7c', fontSize:10 }}>
+                  Complete any one to finish this module. No quota used.
+                </small>
+              </div>
+
+              <div style={{ flex:1, overflowY:'auto' }}>
+                {/* Primary video of the current module */}
+                {(() => {
+                  const mod = videos[activeIdx];
+                  if (!mod) return (
+                    <div style={{ padding:16, color:'#7a8a7c', fontSize:11, textAlign:'center' }}>
+                      Select a module from the Modules tab to see choices.
+                    </div>
+                  );
+                  const allOptions = [
+                    { title: mod.title, videoId: mod.videoId, channel: mod.channel,
+                      duration: mod.duration, durationSeconds: mod.durationSeconds, isPrimary: true },
+                    ...(mod.alternatives || []).map(a => ({ ...a, isPrimary: false })),
+                  ];
+                  if (allOptions.length === 1) {
+                    return (
+                      <div style={{ padding:14, fontSize:10, color:'#7a8a7c', textAlign:'center' }}>
+                        Only one curated video for this module.
+                      </div>
+                    );
+                  }
+                  return allOptions.map((opt) => {
+                    const isActive = currentVideo?.videoId === opt.videoId;
+                    const isDone   = watchedIds.has(opt.videoId);
+                    return (
+                      <button key={opt.videoId}
+                        onClick={() => setActiveVideo({ ...opt, id: mod.id, topic: mod.topic })}
+                        style={{
+                          width:'100%', textAlign:'left', border:'none', cursor:'pointer',
+                          padding:'10px 13px', borderBottom:'1px solid #eaf0e7',
+                          background: isActive ? '#edf5e9' : isDone ? '#f4faf2' : 'transparent',
+                          display:'flex', gap:9, alignItems:'flex-start',
+                        }}>
+                        <div style={{ paddingTop:3, flexShrink:0 }}>
+                          {isDone
+                            ? <span style={{ fontSize:14, color:'#2b7550' }}>✓</span>
+                            : isActive
+                              ? <span style={{ fontSize:14, color:'#1c563e' }}>▶</span>
+                              : <span style={{ fontSize:14, color:'#c5d3c1' }}>○</span>
+                          }
+                        </div>
+                        <div style={{ minWidth:0, flex:1 }}>
+                          <p style={{
+                            margin:'0 0 2px', fontSize:10, fontWeight:800,
+                            color: isDone ? '#2b7550' : isActive ? '#1c563e' : '#2e4437',
+                            overflow:'hidden', textOverflow:'ellipsis',
+                            display:'-webkit-box', WebkitLineClamp:2, WebkitBoxOrient:'vertical',
+                          }}>{opt.title}</p>
+                          <span style={{ fontSize:9, color:'#7a8a7c' }}>
+                            {opt.channel}
+                            {opt.duration ? ` · ${opt.duration}` : ''}
+                            {opt.isPrimary && <span style={{ marginLeft:5, background:'#e0f0e8', color:'#2b6040', borderRadius:3, padding:'1px 4px', fontSize:8, fontWeight:800 }}>DEFAULT</span>}
+                            {isDone && <span style={{ marginLeft:5, color:'#2b7550', fontWeight:800 }}> · Done</span>}
+                          </span>
+                        </div>
+                      </button>
+                    );
+                  });
+                })()}
+              </div>
+            </>)}
+
+            {/* Sidebar footer — always visible */}
             <div style={{
               padding:'11px 13px', borderTop:'1px solid #e2ebe0',
               flexShrink:0, background:'#f2f7f0',
@@ -433,7 +569,7 @@ function LearningPlayer({ course, enrollment, onClose, onProgressUpdate }) {
                 display:'flex', justifyContent:'space-between',
                 fontSize:10, fontWeight:700, color:'#3a5443', marginBottom:5,
               }}>
-                <span>Watched</span>
+                <span>Required modules</span>
                 <span>{watchedCount} / {totalVideos}</span>
               </div>
               <div className="progress" style={{ height:5, marginBottom:8 }}>

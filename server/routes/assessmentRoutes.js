@@ -370,31 +370,26 @@ router.get('/analytics/me', requireAuth, allowRoles('student'), async (req, res,
 
     const timeline = Array.from(pointsMap.values()).sort((a, b) => a.date.localeCompare(b.date));
 
-    // Skill Matrix — show ALL skills the user has actually been assessed on,
-    // plus any from the standard platform list that haven't been assessed yet.
-    const allPlatformSkills = ['html', 'css', 'javascript', 'react', 'nodejs', 'python', 'mongodb', 'sql', 'git', 'dsa', 'java', 'cloud', 'os', 'dbms'];
+    // Skill Matrix — show ONLY the skills the student has actually selected
+    // and been assessed on (across all completed assessments).
+    // Source of truth: user.skillProfile, which is written on every assessment
+    // submission and accumulates skills across reassessments.
+    // We never pad with platform defaults — a student who selected 3 skills
+    // sees exactly 3 entries, not 14.
     const userProfileMap = new Map((user.skillProfile || []).map(sp => [sp.skill.toLowerCase(), sp]));
 
-    // Start with all assessed skills (so nothing the user tested is missing)
-    const assessedSkillKeys = [...userProfileMap.keys()];
-    const allSkillKeys = [...new Set([...assessedSkillKeys, ...allPlatformSkills])];
-
-    const skillMatrix = allSkillKeys
-      .filter(skill => {
-        // Only include platform skills OR skills the user actually assessed
-        return allPlatformSkills.includes(skill) || userProfileMap.has(skill);
-      })
-      .map(skill => {
-        const existing = userProfileMap.get(skill);
-        return {
-          skill,
-          level: existing?.level || 'beginner',
-          score: existing?.score || 0,
-          assessedAt: existing?.assessedAt || null
-        };
-      })
-      // Put assessed skills first
-      .sort((a, b) => (b.assessedAt ? 1 : 0) - (a.assessedAt ? 1 : 0));
+    const skillMatrix = [...userProfileMap.values()].map(sp => ({
+      skill:      sp.skill,
+      level:      sp.level      || 'beginner',
+      score:      sp.score      || 0,
+      assessedAt: sp.assessedAt || null,
+    })).sort((a, b) => {
+      // Most recently assessed first
+      if (a.assessedAt && b.assessedAt) return new Date(b.assessedAt) - new Date(a.assessedAt);
+      if (a.assessedAt) return -1;
+      if (b.assessedAt) return 1;
+      return 0;
+    });
 
     // Credit Breakdown by Source
     const creditBreakdown = {

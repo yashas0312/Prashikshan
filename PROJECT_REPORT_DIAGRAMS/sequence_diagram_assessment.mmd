@@ -1,0 +1,24 @@
+﻿sequenceDiagram
+    participant S as Student Browser
+    participant FE as React Frontend
+    participant BE as Express API
+    participant Gemini as Gemini AI API
+    participant ML as Flask ML Service
+    participant DB as MongoDB Atlas
+    S->>FE: Select skills click Start
+    FE->>BE: POST /api/assessments/start skills array
+    BE->>Gemini: Generate 5 MCQs per skill
+    Gemini-->>BE: JSON quiz questions
+    BE->>DB: Save Assessment document
+    BE-->>FE: Assessment ID and questions
+    FE-->>S: Render quiz interface
+    S->>FE: Submit answers
+    FE->>BE: POST /api/assessments/id/submit answers
+    BE->>BE: Score answers compute percentages
+    BE->>ML: POST /predict skill scores
+    ML-->>BE: Proficiency levels per skill
+    BE->>DB: Update Assessment results
+    BE->>DB: Update User.skillProfile
+    BE->>DB: Append credit record
+    BE-->>FE: Results with levels and credits
+    FE-->>S: Display results screen

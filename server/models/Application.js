@@ -41,6 +41,9 @@ const applicationSchema = new mongoose.Schema({
   resumeData: { type: Buffer, default: null },
   resumeFilename: { type: String, default: '' },
   resumeMimetype: { type: String, default: '' },
+  // Optional progress report attached at application time
+  progressReportData:     { type: Buffer, default: null },
+  progressReportFilename: { type: String, default: '' },
   status: { type: String, enum: ['applied', 'shortlisted', 'interview', 'offered', 'accepted', 'rejected', 'in-progress', 'completed', 'selected'], default: 'applied' },
   progress: { type: Number, min: 0, max: 100, default: 0 },
   mentorNote: { type: String, trim: true, maxlength: 1000, default: '' },

@@ -559,7 +559,36 @@ export default function Dashboard() {
           <h1>Hello, {user.name.split(' ')[0]}.</h1>
           <p>Keep your skills, experience, and academic credit moving in the same direction.</p>
         </div>
-        <Link className="button" to="/assessment">Take a skill assessment</Link>
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 10 }}>
+          <Link className="button" to="/assessment">Take a skill assessment</Link>
+          <a
+            href={`${(import.meta.env.VITE_API_URL || '/api').replace(/\/$/, '')}/report/me`}
+            download
+            onClick={(e) => {
+              // Attach auth token — fetch the PDF with credentials and trigger download
+              e.preventDefault();
+              const session = JSON.parse(localStorage.getItem('prashikshan_session') || 'null');
+              fetch(`${(import.meta.env.VITE_API_URL || '/api').replace(/\/$/, '')}/report/me`, {
+                headers: session?.token ? { Authorization: `Bearer ${session.token}` } : {},
+              }).then((r) => {
+                if (!r.ok) throw new Error('Report generation failed.');
+                return r.blob();
+              }).then((blob) => {
+                const url = URL.createObjectURL(blob);
+                const a   = document.createElement('a');
+                a.href     = url;
+                a.download = `${user.name.replace(/\s+/g, '_')}_Progress_Report.pdf`;
+                a.click();
+                URL.revokeObjectURL(url);
+              }).catch(() => {});
+            }}
+            style={{ textDecoration: 'none' }}
+          >
+            <button className="button button-outline" style={{ fontSize: 11, padding: '8px 14px' }}>
+              📄 Download Progress Report
+            </button>
+          </a>
+        </div>
       </section>
 
       {(error || notice) && (
@@ -732,13 +761,20 @@ export default function Dashboard() {
           </div>
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 12 }}>
-          {(analytics.skillMatrix?.length
-            ? analytics.skillMatrix
-            : (user.skillProfile?.length
-                ? user.skillProfile.map((sp) => ({ skill: sp.skill, level: sp.level || 'beginner', score: sp.score || 0 }))
-                : ['html','css','javascript','react','nodejs','python','mongodb','sql','git','dsa','java','cloud','os','dbms'].map((s) => ({ skill: s, level: 'beginner', score: 0 }))
-              )
-          ).map((item) => {
+          {(() => {
+            const matrixItems = analytics.skillMatrix?.length
+              ? analytics.skillMatrix
+              : user.skillProfile?.length
+                  ? user.skillProfile.map((sp) => ({ skill: sp.skill, level: sp.level || 'beginner', score: sp.score || 0 }))
+                  : [];
+            if (!matrixItems.length) {
+              return (
+                <p className="empty-inline" style={{ gridColumn: '1 / -1' }}>
+                  No skills assessed yet. Take a skill assessment to populate your matrix.
+                </p>
+              );
+            }
+            return matrixItems.map((item) => {
             const ls = item.level === 'legend'
               ? { bg: '#e1f1df', color: '#1f663c', border: '#bfe0bc' }
               : item.level === 'intermediate'
@@ -764,7 +800,8 @@ export default function Dashboard() {
                 <small style={{ color: '#7a877c', fontSize: 10 }}>Baseline score: {item.score}%</small>
               </div>
             );
-          })}
+          });
+          })()}
         </div>
       </section>
 

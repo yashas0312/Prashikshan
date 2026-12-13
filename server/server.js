@@ -13,6 +13,7 @@ const internshipRoutes  = require('./routes/internshipRoutes');
 const coordinatorRoutes = require('./routes/coordinatorRoutes');
 const certificateRoutes = require('./routes/certificateRoutes');
 const resumeRoutes      = require('./routes/resumeRoutes');
+const reportRoutes      = require('./routes/reportRoutes');
 
 const app = express();
 const port = Number(process.env.PORT || 5000);
@@ -48,6 +49,7 @@ app.use('/api/internships', internshipRoutes);
 app.use('/api/coordination', coordinatorRoutes);
 app.use('/api/certificates', certificateRoutes);
 app.use('/api/resume', resumeRoutes);
+app.use('/api/report', reportRoutes);
 
 const clientBuild = path.resolve(__dirname, '../client/dist');
 app.use(express.static(clientBuild, { index: false, maxAge: process.env.NODE_ENV === 'production' ? '1h' : 0 }));

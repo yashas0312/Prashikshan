@@ -26,6 +26,24 @@ const resumeUpload = multer({
   },
 });
 
+// Multer for the optional progress-report attachment (PDF only, 5 MB)
+const applyUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 5 * 1024 * 1024 },
+  fileFilter(_req, file, cb) {
+    // Both resume and progress report come through this handler;
+    // only PDF/DOC/DOCX allowed for resume; only PDF for progress report.
+    const allowed = [
+      'application/pdf',
+      'application/msword',
+      'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    ];
+    allowed.includes(file.mimetype)
+      ? cb(null, true)
+      : cb(new Error('Only PDF, DOC, and DOCX files are accepted.'));
+  },
+});
+
 function presentation(internship, userSkills = []) {
   const data = internship.toJSON ? internship.toJSON() : internship;
   const matches = data.skills.filter((skill) => userSkills.includes(normalize(skill))).length;
@@ -198,19 +216,28 @@ router.post('/:id/dev-publish', requireAuth, allowRoles('partner'), async (req, 
 });
 
 router.post('/:id/apply', requireAuth, allowRoles('student'), requireAssessment,
-  resumeUpload.single('resume'),
+  applyUpload.fields([
+    { name: 'resume',         maxCount: 1 },
+    { name: 'progressReport', maxCount: 1 },
+  ]),
   async (req, res, next) => {
   try {
-    if (!req.file) return res.status(400).json({ error: 'A resume file (PDF, DOC, or DOCX) is required to apply.' });
+    const resumeFile = req.files?.resume?.[0];
+    if (!resumeFile) return res.status(400).json({ error: 'A resume file (PDF, DOC, or DOCX) is required to apply.' });
     const internship = await Internship.findOne({ _id: req.params.id, status: 'published', verified: true, deadline: { $gte: new Date() } });
     if (!internship) return res.status(404).json({ error: 'This verified internship is not available.' });
+
+    const reportFile = req.files?.progressReport?.[0];
+
     const application = await Application.create({
-      internship: internship._id,
-      student: req.auth.sub,
-      coverLetter: String(req.body.coverLetter || ''),
-      resumeData: req.file.buffer,
-      resumeFilename: req.file.originalname,
-      resumeMimetype: req.file.mimetype,
+      internship:             internship._id,
+      student:                req.auth.sub,
+      coverLetter:            String(req.body.coverLetter || ''),
+      resumeData:             resumeFile.buffer,
+      resumeFilename:         resumeFile.originalname,
+      resumeMimetype:         resumeFile.mimetype,
+      progressReportData:     reportFile ? reportFile.buffer : null,
+      progressReportFilename: reportFile ? reportFile.originalname : '',
       timeline: [{ status: 'applied', note: 'Application submitted', actor: req.auth.sub }],
     });
     return res.status(201).json({ application });
@@ -264,6 +291,8 @@ router.get('/applications/:id/details', requireAuth, allowRoles('partner'), asyn
         timeline: application.timeline,
         resumeFilename: application.resumeFilename || '',
         hasResume: Boolean(application.resumeData),
+        hasProgressReport: Boolean(application.progressReportData),
+        progressReportFilename: application.progressReportFilename || '',
       },
       student: {
         name: application.student.name,
@@ -288,6 +317,21 @@ router.get('/applications/:id/resume', requireAuth, allowRoles('partner'), async
     res.setHeader('Content-Type', application.resumeMimetype || 'application/octet-stream');
     res.setHeader('Content-Disposition', `attachment; filename="${application.resumeFilename || 'resume'}"`);
     return res.send(application.resumeData);
+  } catch (error) { next(error); }
+});
+
+// GET /internships/applications/:id/progress-report — download progress report (partner-only)
+router.get('/applications/:id/progress-report', requireAuth, allowRoles('partner'), async (req, res, next) => {
+  try {
+    const application = await Application.findById(req.params.id).populate('internship', 'postedBy');
+    if (!application) return res.status(404).json({ error: 'Application not found.' });
+    if (String(application.internship.postedBy) !== req.auth.sub)
+      return res.status(403).json({ error: 'You can only access reports for your own internships.' });
+    if (!application.progressReportData)
+      return res.status(404).json({ error: 'No progress report was attached to this application.' });
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename="${application.progressReportFilename || 'progress_report.pdf'}"`);
+    return res.send(application.progressReportData);
   } catch (error) { next(error); }
 });
 

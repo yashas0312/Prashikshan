@@ -1,0 +1,20 @@
+﻿flowchart TD
+    A([Student opens course]) --> B{Already enrolled?}
+    B -- No --> C[Enrol in course]
+    B -- Yes --> D[Open Learning Player]
+    C --> D
+    D --> E[Select video from Modules tab]
+    E --> F[Video loads in YouTube iframe]
+    F --> G{Watch >= 90 percent?}
+    G -- No --> F
+    G -- Yes --> H[Backend marks module complete]
+    H --> I{All modules done?}
+    I -- No --> E
+    I -- Yes --> J[Credits awarded to ledger]
+    J --> K[Take course completion quiz]
+    K --> L{Quiz score >= passing threshold?}
+    L -- No --> M[Retry quiz]
+    M --> K
+    L -- Yes --> N[PDF certificate generated with QR]
+    N --> O[Certificate stored in server/certs/]
+    O --> P([Student downloads certificate])

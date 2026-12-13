@@ -86,6 +86,7 @@ export default function Internships() {
   const [letter, setLetter]     = useState('');
   const [resumeFile, setResumeFile] = useState(null);
   const [resumeError, setResumeError] = useState('');
+  const [progressReportFile, setProgressReportFile] = useState(null);
   const [applyBusy, setApplyBusy] = useState(false);
   const [error, setError]       = useState('');
   const [notice, setNotice]     = useState('');
@@ -250,6 +251,7 @@ export default function Internships() {
       const formData = new FormData();
       formData.append('resume', resumeFile);
       formData.append('coverLetter', letter);
+      if (progressReportFile) formData.append('progressReport', progressReportFile);
       const res = await fetch(
         `${(import.meta.env.VITE_API_URL || '/api').replace(/\/$/, '')}/internships/${selected._id}/apply`,
         { method: 'POST', headers: session?.token ? { Authorization: `Bearer ${session.token}` } : {}, body: formData }
@@ -260,7 +262,7 @@ export default function Internships() {
       setAppliedIds((prev) => new Set([...prev, internshipId]));
       setApplicationMap((prev) => new Map([...prev, [internshipId, { ...data.application, internship: selected }]]));
       setNotice(`Application sent to ${selected.organization}. You can track it in your workspace.`);
-      setSelected(null); setLetter(''); setResumeFile(null);
+      setSelected(null); setLetter(''); setResumeFile(null); setProgressReportFile(null);
     } catch (e) { setError(e.message); }
     finally { setApplyBusy(false); }
   };
@@ -989,7 +991,7 @@ export default function Internships() {
       {selected && (
         <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="apply-title">
           <section className="modal">
-            <button className="modal-close" onClick={() => { setSelected(null); setResumeFile(null); setResumeError(''); }} aria-label="Close">×</button>
+            <button className="modal-close" onClick={() => { setSelected(null); setResumeFile(null); setResumeError(''); setProgressReportFile(null); }} aria-label="Close">×</button>
             <p className="eyebrow">Application</p>
             <h2 id="apply-title">{selected.title}</h2>
             <p className="muted">
@@ -1026,6 +1028,21 @@ export default function Internships() {
               </p>
             )}
             {resumeError && <p className="form-alert" style={{ marginBottom: 10 }}>{resumeError}</p>}
+            {/* Progress Report upload \u2014 optional */}
+            <label style={{ marginBottom: 4 }}>
+              Progress Report <span className="optional">optional \u00b7 PDF \u00b7 max 5 MB</span>
+              <input
+                type="file"
+                accept=".pdf,application/pdf"
+                onChange={(e) => setProgressReportFile(e.target.files?.[0] || null)}
+                style={{ marginTop: 6 }}
+              />
+            </label>
+            {progressReportFile && (
+              <p style={{ fontSize: 11, color: '#2d6040', marginBottom: 8 }}>
+                \u2714 {progressReportFile.name} ({(progressReportFile.size / 1024).toFixed(0)} KB)
+              </p>
+            )}
 
             <label>
               Why are you a strong fit? <span className="optional">optional</span>

@@ -1,0 +1,14 @@
+﻿graph TD
+    Browser[Student Partner Coordinator Browser]
+    Browser -->|HTTPS port 443| CDN[CDN or Reverse Proxy optional]
+    CDN --> Container
+    subgraph Container[Docker Container port 5000]
+        Static[React SPA Static Files]
+        API[Express 5 REST API]
+        Static -->|served by| API
+    end
+    API --> Atlas[(MongoDB Atlas Cloud)]
+    API --> GeminiCloud[Gemini AI API Cloud]
+    API --> YouTubeCloud[YouTube Data API v3 Cloud]
+    API --> Flask[Flask ML Service localhost:8000]
+    API --> DiskCerts[Local /server/certs/]

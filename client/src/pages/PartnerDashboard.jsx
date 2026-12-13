@@ -54,6 +54,50 @@ function ResumeActions({ applicationId, filename }) {
   );
 }
 
+// ─── Progress Report Download ─────────────────────────────────────────────
+function ProgressReportActions({ applicationId, filename }) {
+  const [busy, setBusy] = useState(false);
+  const [err, setErr]   = useState('');
+
+  const fetchReport = async () => {
+    setBusy(true); setErr('');
+    try {
+      const session = getSession();
+      const res = await fetch(
+        `${(import.meta.env.VITE_API_URL || '/api').replace(/\/$/, '')}/internships/applications/${applicationId}/progress-report`,
+        { headers: session?.token ? { Authorization: `Bearer ${session.token}` } : {} }
+      );
+      if (!res.ok) { const d = await res.json(); throw new Error(d?.error || 'Failed to fetch report.'); }
+      const blob = await res.blob();
+      const url  = URL.createObjectURL(blob);
+      const a    = document.createElement('a');
+      a.href = url; a.download = filename || 'progress_report.pdf';
+      document.body.appendChild(a); a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 10000);
+    } catch (e) { setErr(e.message); }
+    finally { setBusy(false); }
+  };
+
+  return (
+    <div style={{ padding: '12px 14px', background: '#f8faf6',
+                  borderRadius: 6, border: '1px solid #d9e8d0' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+        <span style={{ fontSize: 20 }}>📊</span>
+        <strong style={{ fontSize: 12, color: '#1e3829', flex: 1,
+                         overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+          {filename || 'progress_report.pdf'}
+        </strong>
+        <button className="button button-small" disabled={busy}
+                onClick={fetchReport} style={{ fontSize: 10 }}>
+          ↓ Download
+        </button>
+      </div>
+      {err && <p className="form-alert" style={{ marginTop: 8, fontSize: 10 }}>{err}</p>}
+    </div>
+  );
+}
+
 // ─── Request Verification Button ──────────────────────────────────────────
 function RequestVerificationButton({ onSuccess }) {
   const [busy, setBusy]   = useState(false);
@@ -363,6 +407,16 @@ function ApplicantModal({ application, onClose, onStatusChange }) {
                   <ResumeActions applicationId={app._id} filename={app.resumeFilename} />
                 ) : (
                   <p className="empty-inline">No resume was uploaded with this application.</p>
+                )}
+              </div>
+
+              {/* Progress Report */}
+              <div style={{ marginBottom: 18 }}>
+                <p className="eyebrow" style={{ marginBottom: 8 }}>Progress Report</p>
+                {app.hasProgressReport ? (
+                  <ProgressReportActions applicationId={app._id} filename={app.progressReportFilename} />
+                ) : (
+                  <p className="empty-inline">No progress report was attached to this application.</p>
                 )}
               </div>
 

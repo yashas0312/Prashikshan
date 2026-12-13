@@ -6,7 +6,7 @@ const Enrollment = require('../models/Enrollment');
 const User       = require('../models/User');
 const { requireAuth, allowRoles } = require('../lib/auth');
 const requireAssessment = require('../middleware/requireAssessment');
-const { getCourseVideos } = require('../services/youtubeService');
+const { getCourseVideos, searchYouTube, isQuotaExhausted } = require('../services/youtubeService');
 
 const router    = express.Router();
 const normalize = (v) => String(v || '').trim().toLowerCase();
@@ -183,14 +183,32 @@ router.get('/me/enrollments', requireAuth, allowRoles('student'), async (req, re
 // ─── GET /api/courses/:courseId/videos ────────────────────────────────────
 // Returns structured video modules from the course document (if already
 // seeded) and falls back to the youtubeService curated library.
+// Alternatives from the curated library are ALWAYS merged in by module id,
+// even when the course has an embedded videos array in MongoDB.
 router.get('/:courseId/videos', async (req, res, next) => {
   try {
     const course = await Course.findById(req.params.courseId).select('code skills title videos');
     if (!course) return res.status(404).json({ error: 'Course not found.' });
-    // Prefer embedded videos array; fall back to curated library
-    const videos = (course.videos && course.videos.length)
+
+    // The curated library always contains up-to-date alternatives keyed by id.
+    const curatedModules = getCourseVideos(course.code, course.skills);
+    // Build a lookup: moduleId → alternatives[]
+    const altByModuleId = new Map(
+      curatedModules.map((m) => [m.id, m.alternatives || []])
+    );
+
+    // Prefer DB videos for primary video data; fall back to curated library
+    const baseVideos = (course.videos && course.videos.length)
       ? course.videos
-      : getCourseVideos(course.code, course.skills);
+      : curatedModules;
+
+    // Merge alternatives into every module
+    const videos = baseVideos.map((v) => {
+      const rawVideo = v.toObject ? v.toObject() : Object.assign({}, v);
+      rawVideo.alternatives = altByModuleId.get(rawVideo.id) || [];
+      return rawVideo;
+    });
+
     return res.json({ videos, courseTitle: course.title });
   } catch (e) { next(e); }
 });
@@ -264,19 +282,37 @@ router.post('/enrollments/:id/track-video', requireAuth, allowRoles('student'), 
     const { videoId, watchTimeSeconds } = req.body;
     if (!videoId) return res.status(400).json({ error: 'videoId is required.' });
 
-    // ── Validate videoId belongs to this course ──────────────────────────
+    // ── Validate videoId belongs to this course (primary OR alternative) ──
     const course = enrollment.course;
-    // Source of truth: course.videos (seeded) → fallback to youtubeService library
-    const courseVideos = (course.videos && course.videos.length)
+    // Source of truth: course.videos (seeded) → merge alternatives from curated library
+    const curatedForTrack = getCourseVideos(course.code, course.skills);
+    const altMapForTrack  = new Map(curatedForTrack.map((m) => [m.id, m.alternatives || []]));
+    const baseForTrack    = (course.videos && course.videos.length)
       ? course.videos
-      : getCourseVideos(course.code, course.skills);
+      : curatedForTrack;
+    const courseVideos = baseForTrack.map(function(v) {
+      const raw = v.toObject ? v.toObject() : Object.assign({}, v);
+      raw.alternatives = altMapForTrack.get(raw.id) || [];
+      return raw;
+    });
 
-    const videoMeta = courseVideos.find((v) => v.videoId === videoId);
+    // Find which module this videoId belongs to: check primary + alternatives
+    const videoMeta = courseVideos.find(function(mod) {
+      if (mod.videoId === videoId) return true;
+      if (mod.alternatives && mod.alternatives.some(function(a) { return a.videoId === videoId; })) return true;
+      return false;
+    });
     if (!videoMeta) return res.status(400).json({ error: 'This video is not part of the course.' });
 
+    // durationSeconds from primary or the matching alternative
+    const matchedAlt      = videoMeta.videoId === videoId
+      ? null
+      : (videoMeta.alternatives || []).find(function(a) { return a.videoId === videoId; });
+    const durationForGate = matchedAlt ? matchedAlt.durationSeconds : videoMeta.durationSeconds;
+
     // ── 90% watch-time gate ──────────────────────────────────────────────
-    if (Number.isFinite(Number(watchTimeSeconds)) && videoMeta.durationSeconds > 0) {
-      const pct = Number(watchTimeSeconds) / videoMeta.durationSeconds;
+    if (Number.isFinite(Number(watchTimeSeconds)) && durationForGate > 0) {
+      const pct = Number(watchTimeSeconds) / durationForGate;
       if (pct < 0.90) {
         return res.status(400).json({
           error: `Watch-time insufficient. Watched ${Math.round(pct * 100)}% — need ≥90%.`,
@@ -284,22 +320,25 @@ router.post('/enrollments/:id/track-video', requireAuth, allowRoles('student'), 
         });
       }
     }
-
     // ── Idempotency: skip if already logged ──────────────────────────────
-    const alreadyWatched = enrollment.watchedVideos.some((w) => w.videoId === videoId);
+    const alreadyWatched = enrollment.watchedVideos.some(function(w) { return w.videoId === videoId; });
     if (!alreadyWatched) {
       enrollment.watchedVideos.push({ videoId, completedAt: new Date() });
     }
-
     // ── Recompute progress ───────────────────────────────────────────────
-    const totalVideos   = courseVideos.length;
-    const watchedCount  = enrollment.watchedVideos.length;
+    // A module is "done" if ANY of its videos (primary or alternative) is watched.
+    const totalVideos = courseVideos.length;
+    const watchedSet  = new Set(enrollment.watchedVideos.map(function(w) { return w.videoId; }));
+    const doneModules = courseVideos.filter(function(mod) {
+      if (watchedSet.has(mod.videoId)) return true;
+      if (mod.alternatives && mod.alternatives.some(function(a) { return watchedSet.has(a.videoId); })) return true;
+      return false;
+    });
+    const watchedCount = doneModules.length;
     enrollment.progress = totalVideos > 0
       ? Math.round((watchedCount / totalVideos) * 100)
       : 0;
-
     const allDone = watchedCount >= totalVideos && totalVideos > 0;
-
     let creditAwarded = 0;
 
     if (allDone && enrollment.status !== 'completed') {
@@ -396,6 +435,157 @@ router.post('/enrollments/:id/complete', requireAuth, allowRoles('student'), asy
 
     return res.json({ enrollment, creditsAwarded: creditsToAward, penaltyApplied, completionNote,
                       elapsedHours: Math.round(elapsedHours * 10) / 10, estimatedHours });
+  } catch (e) { next(e); }
+});
+
+// ─── GET /api/courses/:courseId/search-videos ────────────────────────────────
+// Quota-conscious YouTube search endpoint.
+//
+// Design:
+//   • One YouTube API call per unique (normalised query, pageToken) pair.
+//   • Results cached 24 h server-side, shared across all students.
+//   • Quota-exhausted state suppresses further API calls until midnight UTC.
+//   • Pagination uses YouTube nextPageToken — not count-based slicing.
+//
+// Query params:
+//   q          – search term (required for explicit search; omit for course default)
+//   pageToken  – YouTube nextPageToken returned from a previous response
+//
+// Response: { videos, query, courseTitle, apiAvailable, apiError?, nextPageToken? }
+
+router.get('/:courseId/search-videos', requireAuth, allowRoles('student'), async (req, res, next) => {
+  try {
+    const course = await Course.findById(req.params.courseId)
+      .select('code title skills');
+    if (!course) return res.status(404).json({ error: 'Course not found.' });
+
+    // ── Build search query ──────────────────────────────────────────────────
+    // Rules:
+    //   - Custom query: use as-is, with a subject anchor appended ONLY when
+    //     the query does not already contain the primary skill name.
+    //     This prevents "java tutorial JavaScript for Product Teams" confusions.
+    //   - Default query: course title + top 2 skills + "tutorial"
+    const customQ    = String(req.query.q || '').trim();
+    const pageToken  = String(req.query.pageToken || '').trim() || undefined;
+    const topSkills  = (course.skills || []).slice(0, 2);
+
+    let searchQ;
+    if (customQ) {
+      // Anchor the custom query to the first skill if that skill name is not
+      // already present in the query (prevents cross-topic confusion).
+      const primarySkill = topSkills[0] || '';
+      const qLower       = customQ.toLowerCase();
+      const skillInQuery = primarySkill && qLower.includes(primarySkill.toLowerCase());
+      searchQ = skillInQuery ? customQ : `${customQ} ${primarySkill}`.trim();
+    } else {
+      searchQ = `${course.title} ${topSkills.join(' ')} tutorial`.trim();
+    }
+
+    // ── Quota fast-path ─────────────────────────────────────────────────────
+    if (isQuotaExhausted()) {
+      return res.json({
+        videos:        [],
+        query:         searchQ,
+        courseTitle:   course.title,
+        apiAvailable:  false,
+        apiError:      'YouTube daily quota has been reached. Dynamic search resumes at midnight UTC. Curated videos above are still available.',
+        quotaExhausted: true,
+      });
+    }
+
+    // ── API key check ───────────────────────────────────────────────────────
+    if (!process.env.YOUTUBE_API_KEY) {
+      return res.json({
+        videos: [], query: searchQ, courseTitle: course.title,
+        apiAvailable: false,
+        apiError: 'YouTube search is not enabled on this server.',
+      });
+    }
+
+    // ── Search (cache-first) ────────────────────────────────────────────────
+    const result = await searchYouTube(searchQ, pageToken);
+
+    if (result && result._error) {
+      const msgMap = {
+        not_configured: 'YouTube search is not enabled on this server.',
+        quota:          'YouTube daily quota has been reached. Dynamic search resumes at midnight UTC. Curated videos are still available.',
+        invalid_key:    'The YouTube API key is invalid or has not been enabled for the YouTube Data API v3.',
+        api_error:      `YouTube API error: ${result.reason || 'unknown'}`,
+        network:        `Could not reach YouTube: ${result.reason || 'timeout'}`,
+      };
+      return res.json({
+        videos:        [],
+        query:         searchQ,
+        courseTitle:   course.title,
+        apiAvailable:  false,
+        apiError:      msgMap[result._error] || 'YouTube search failed.',
+        quotaExhausted: result._error === 'quota',
+      });
+    }
+
+    const videos        = result.results        || [];
+    const nextPageToken = result.nextPageToken   || null;
+
+    return res.json({
+      videos,
+      query:         searchQ,
+      courseTitle:   course.title,
+      apiAvailable:  true,
+      nextPageToken,                      // null means no more pages
+      hasMore:       Boolean(nextPageToken),
+    });
+  } catch (e) { next(e); }
+});
+
+
+
+// ─── POST /api/courses/enrollments/:id/track-dynamic-video ───────────────────
+// Records a dynamically-discovered (non-curated) YouTube video as watched.
+// Applies the same ≥90% watch-time gate as track-video.
+// IMPORTANT: dynamic videos are supplementary and do NOT count toward the
+// course's required completion total — that total is anchored to the curated
+// video list.  Progress and credits are unaffected by this endpoint.
+
+router.post('/enrollments/:id/track-dynamic-video', requireAuth, allowRoles('student'), async (req, res, next) => {
+  try {
+    const enrollment = await Enrollment.findOne({ _id: req.params.id, student: req.auth.sub })
+      .populate('course');
+    if (!enrollment) return res.status(404).json({ error: 'Enrollment not found.' });
+
+    const { videoId, watchTimeSeconds, durationSeconds } = req.body;
+    if (!videoId) return res.status(400).json({ error: 'videoId is required.' });
+
+    // 90% gate — only applied when durationSeconds is known and > 0
+    const dur = Number(durationSeconds) || 0;
+    if (dur > 0 && Number.isFinite(Number(watchTimeSeconds))) {
+      const pct = Number(watchTimeSeconds) / dur;
+      if (pct < 0.90) {
+        return res.status(400).json({
+          error: `Watch-time insufficient. Watched ${Math.round(pct * 100)}% — need ≥90%.`,
+          watchedPct: Math.round(pct * 100),
+        });
+      }
+    }
+
+    // Record as watched if not already logged (idempotent)
+    const alreadyWatched = enrollment.watchedVideos.some((w) => w.videoId === videoId);
+    if (!alreadyWatched) {
+      enrollment.watchedVideos.push({ videoId, completedAt: new Date() });
+      await enrollment.save();
+    }
+
+    // Return current curated-based progress (unchanged)
+    const course       = enrollment.course;
+    const courseVideos = (course.videos && course.videos.length)
+      ? course.videos
+      : getCourseVideos(course.code, course.skills);
+    const curatedTotal   = courseVideos.length;
+    const curatedWatched = enrollment.watchedVideos.filter((w) =>
+      courseVideos.some((cv) => cv.videoId === w.videoId)
+    ).length;
+    const progress = curatedTotal > 0 ? Math.round((curatedWatched / curatedTotal) * 100) : 0;
+
+    return res.json({ tracked: true, progress });
   } catch (e) { next(e); }
 });
 

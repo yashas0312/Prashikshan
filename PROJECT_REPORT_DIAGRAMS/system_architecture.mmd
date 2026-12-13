@@ -1,0 +1,13 @@
+﻿graph TD
+    Browser[Student/Partner/Coordinator Browser]
+    Browser -->|HTTPS| DockerContainer
+    subgraph DockerContainer[Docker Container port 5000]
+        React[React 19 SPA Vite 8]
+        Express[Express 5 API Node.js 22]
+        React -->|served by| Express
+    end
+    Express -->|Mongoose 9| MongoDB[(MongoDB Atlas)]
+    Express -->|HTTPS fetch| GeminiAPI[Google Gemini AI gemini-3.8-flash]
+    Express -->|HTTPS fetch| YouTubeAPI[YouTube Data API v3]
+    Express -->|HTTP POST| MLService[Python Flask ML Port 8000]
+    Express -->|pdfkit| Certs[server/certs/ PDF files]
