@@ -5,7 +5,7 @@ const Enrollment = require('../models/Enrollment');
 const User = require('../models/User');
 const { getMixedQuiz } = require('../services/quizService');
 const { generateQuizForSkills } = require('../services/geminiService');
-const { predictSkillLevels, localFallbackTier } = require('../services/mlClient');
+const { predictSkillLevels, localFallbackTier, getMLInsights, localSkillGaps, localSuggestedTechnologies, localRankSkills } = require('../services/mlClient');
 const { requireAuth, allowRoles } = require('../lib/auth');
 const { parseResume } = require('../services/resumeParser');
 const multer = require('multer');
@@ -414,6 +414,153 @@ router.get('/analytics/me', requireAuth, allowRoles('student'), async (req, res,
       creditBreakdown
     });
   } catch (error) { next(error); }
+});
+
+
+// ─── GET /api/assessments/ml-insights ────────────────────────────────────────
+// Full ML insights endpoint: assembles all 5 report inputs from real DB data,
+// calls the Flask /insights endpoint, and returns all 4 ML outputs including
+// actual courses from the PRASHIKSHAN database.
+//
+// Inputs assembled here:
+//   1. Quiz scores       — user.skillProfile[].score (from latest assessment)
+//   2. Selected skills   — user.skills (all assessed skills)
+//   3. Assessment history— Assessment.find for this student
+//   4. Interests         — user.interests
+//   5. Tech trend data   — derived from INDUSTRY_ROLES skill demand (server-side)
+//
+// Outputs returned:
+//   predicted_levels        — { skill: tier }
+//   skill_gaps              — [{ skill, current_level, gap_severity, reason }]
+//   recommended_courses     — actual Course documents from DB, matched by ranked_skills
+//   suggested_technologies  — [{ technology, rationale, learning_path, priority }]
+//
+// Falls back to rule-based computation when Flask is unavailable.
+
+router.get('/ml-insights', requireAuth, allowRoles('student'), async (req, res, next) => {
+  try {
+    const Course = require('../models/Course');
+
+    const [user, assessments] = await Promise.all([
+      User.findById(req.auth.sub).lean(),
+      Assessment.find({ student: req.auth.sub, status: 'completed' })
+        .sort({ completedAt: -1 })
+        .limit(10)
+        .lean(),
+    ]);
+
+    if (!user) return res.status(404).json({ error: 'Student not found.' });
+
+    // ── Input 1: Quiz scores from skillProfile ──────────────────────────
+    const skillScores = {};
+    for (const sp of (user.skillProfile || [])) {
+      skillScores[sp.skill] = (sp.score || 0) / 100.0;
+    }
+
+    // ── Input 2: Selected skills ─────────────────────────────────────────
+    const selectedSkills = user.skills || [];
+
+    // ── Input 3: Assessment history ──────────────────────────────────────
+    const assessmentHistory = [];
+    for (const a of assessments) {
+      for (const r of (a.results || [])) {
+        assessmentHistory.push({
+          skill:  r.skill,
+          score:  r.percentage,
+          level:  r.level,
+        });
+      }
+    }
+
+    // ── Input 4: Learning preferences / interests ─────────────────────────
+    const interests = user.interests || [];
+
+    // ── Input 5: Technology trend data from INDUSTRY_ROLES ───────────────
+    // Build a simple relevance map: skills that appear in multiple industry
+    // roles get a higher relevance score (0–1 range).
+    const ROLE_SKILLS = {
+      javascript: 0.95, typescript: 0.90, react:     0.90, nodejs:  0.85,
+      python:     0.95, sql:        0.85, mongodb:   0.75, git:     0.80,
+      cloud:      0.85, docker:     0.80, java:      0.75, dsa:     0.80,
+      css:        0.70, html:       0.65, dbms:      0.70, os:      0.65,
+      ml:         0.80, security:   0.75,
+    };
+    const techTrends = ROLE_SKILLS;
+
+    // ── Call Flask ML service ─────────────────────────────────────────────
+    const mlResult = await getMLInsights({
+      skills:            skillScores,
+      selectedSkills,
+      assessmentHistory,
+      interests,
+      techTrends,
+    });
+
+    // ── Build output 3: Recommended Courses from DB ───────────────────────
+    // Use ranked_skills from ML (or local fallback) to pick relevant courses.
+    const predictedLevelsFallback = Object.fromEntries(
+      Object.entries(skillScores).map(([s, v]) => [s, localFallbackTier(v)])
+    );
+
+    const localGaps = mlResult ? null : localSkillGaps(predictedLevelsFallback, interests, techTrends);
+    const localTechs = mlResult ? null : localSuggestedTechnologies(predictedLevelsFallback, interests, localGaps || []);
+    const localRanked = mlResult ? null : localRankSkills(predictedLevelsFallback, interests, localGaps || []);
+
+    const rankedSkills = (mlResult && mlResult.ranked_skills_for_courses && mlResult.ranked_skills_for_courses.length)
+      ? mlResult.ranked_skills_for_courses
+      : (localRanked && localRanked.length ? localRanked : Object.keys(skillScores));
+
+    const enrolledCourseIds = new Set(
+      (await Enrollment.find({ student: req.auth.sub }).select('course').lean())
+        .map((e) => String(e.course))
+    );
+
+    const allCourses = await Course.find({ published: true }).lean();
+    const normalize  = (v) => String(v || '').trim().toLowerCase();
+
+    // Score every course by how many of its skills appear in rankedSkills
+    // (earlier in the list = higher priority = higher score)
+    const courseScores = allCourses.map((c) => {
+      const cs = (c.skills || []).map(normalize);
+      let score = 0;
+      cs.forEach((s) => {
+        const rank = rankedSkills.indexOf(s);
+        if (rank !== -1) score += (rankedSkills.length - rank);
+      });
+      return { course: c, score, enrolled: enrolledCourseIds.has(String(c._id)) };
+    });
+
+    const recommendedCourses = courseScores
+      .filter((x) => x.score > 0)
+      .sort((a, b) => b.score - a.score)
+      .slice(0, 6)
+      .map((x) => ({
+        _id:        x.course._id,
+        code:       x.course.code,
+        title:      x.course.title,
+        level:      x.course.level,
+        skills:     x.course.skills,
+        credits:    x.course.credits,
+        hours:      x.course.hours,
+        enrolled:   x.enrolled,
+        mlMatchTag: `Prioritised for your learning path`,
+      }));
+
+    // ── Assemble response ─────────────────────────────────────────────────
+    const predictedLevels = mlResult
+      ? mlResult.predicted_levels
+      : predictedLevelsFallback;
+
+    return res.json({
+      mlServiceAvailable:     Boolean(mlResult),
+      predicted_levels:       predictedLevels,
+      skill_gaps:             mlResult ? mlResult.skill_gaps               : (localGaps || []),
+      recommended_courses:    recommendedCourses,
+      suggested_technologies: mlResult ? mlResult.suggested_technologies  : (localTechs || []),
+      // Pass through ranked skills so the frontend can display them
+      ranked_skills:          rankedSkills.slice(0, 8),
+    });
+  } catch (err) { next(err); }
 });
 
 module.exports = router;

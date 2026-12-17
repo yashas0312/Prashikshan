@@ -395,6 +395,7 @@ export default function Dashboard() {
     timeline: [], skillMatrix: [],
     creditBreakdown: { assessment: 0, course: 0, internship: 0, daily_revision: 0, total: 0 },
   });
+  const [mlInsights, setMlInsights] = useState(null);  // ML insights panel state
   const [dailyRevision, setDailyRevision]         = useState(null);
   const [showRevisionModal, setShowRevisionModal]  = useState(false);
   const [revisionAnswers, setRevisionAnswers]      = useState({});
@@ -421,6 +422,7 @@ export default function Dashboard() {
       const [
         courseData, enrollmentData, applicationData, internshipData,
         analyticsData, revisionData, assessmentCourseData, quizCertData, interviewData, resumeResult,
+        mlInsightsData,
       ] = await Promise.all([
         api('/courses/recommended'),
         api('/courses/me/enrollments'),
@@ -435,6 +437,7 @@ export default function Dashboard() {
         api('/courses/me/quiz-certificates').catch(() => ({ certificates: [] })),
         api('/internships/applications/my-interviews').catch(() => ({ applications: [] })),
         api('/resume/me').catch(() => null),
+        api('/assessments/ml-insights').catch(() => null),
       ]);
 
       setData({
@@ -450,6 +453,7 @@ export default function Dashboard() {
       setQuizCerts(quizCertData.certificates || []);
       setInterviews(interviewData.applications || []);
       setResumeData(resumeResult?.resume || null);
+      if (mlInsightsData) setMlInsights(mlInsightsData);
     } catch (e) {
       setError(e.message);
     } finally {
@@ -804,6 +808,90 @@ export default function Dashboard() {
           })()}
         </div>
       </section>
+
+      {/* ── ML INSIGHTS PANEL ── */}
+      {mlInsights && (mlInsights.skill_gaps?.length > 0 || mlInsights.suggested_technologies?.length > 0) && (
+        <section className="panel" style={{ marginBottom: 24 }}>
+          <div className="panel-heading">
+            <div>
+              <p className="eyebrow">AI-Powered Analysis</p>
+              <h2>ML Learning Insights</h2>
+            </div>
+            <span style={{ fontSize: 10, color: '#6b7a6e' }}>
+              {mlInsights.mlServiceAvailable ? '🤖 ML Service' : '📐 Rule-based'}
+            </span>
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 20 }}>
+
+            {/* Skill Gaps */}
+            {mlInsights.skill_gaps?.length > 0 && (
+              <div>
+                <p className="eyebrow" style={{ marginBottom: 10 }}>Skill Gaps Identified</p>
+                <div style={{ display: 'grid', gap: 8 }}>
+                  {mlInsights.skill_gaps.slice(0, 4).map((gap) => (
+                    <div key={gap.skill} style={{
+                      padding: '10px 12px', borderRadius: 6,
+                      background: gap.gap_severity >= 0.7 ? '#fae9e5' : gap.gap_severity >= 0.4 ? '#fff8e8' : '#f4f8f0',
+                      border: `1px solid ${gap.gap_severity >= 0.7 ? '#f3d0c8' : gap.gap_severity >= 0.4 ? '#f0d080' : '#d9e8d0'}`,
+                      display: 'flex', justifyContent: 'space-between', alignItems: 'center',
+                    }}>
+                      <div>
+                        <strong style={{ fontSize: 12, textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                          {gap.skill}
+                        </strong>
+                        <p style={{ margin: '2px 0 0', fontSize: 10, color: '#6b7a6e' }}>{gap.reason}</p>
+                      </div>
+                      <span style={{
+                        fontSize: 9, fontWeight: 800, padding: '3px 7px', borderRadius: 12,
+                        background: gap.current_level === 'not_assessed' ? '#e8eee7' : '#fff0ce',
+                        color: gap.current_level === 'not_assessed' ? '#6b7a6e' : '#946914',
+                        textTransform: 'capitalize',
+                      }}>
+                        {gap.current_level === 'not_assessed' ? 'Not assessed' : gap.current_level}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Suggested Technologies & Learning Paths */}
+            {mlInsights.suggested_technologies?.length > 0 && (
+              <div>
+                <p className="eyebrow" style={{ marginBottom: 10 }}>Suggested Technologies</p>
+                <div style={{ display: 'grid', gap: 8 }}>
+                  {mlInsights.suggested_technologies.slice(0, 4).map((tech) => (
+                    <div key={tech.technology} style={{
+                      padding: '10px 12px', borderRadius: 6,
+                      background: '#f0faf0', border: '1px solid #c8dfc4',
+                    }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
+                        <strong style={{ fontSize: 12, textTransform: 'uppercase', letterSpacing: '0.04em', color: '#1c563e' }}>
+                          {tech.technology}
+                        </strong>
+                        <span style={{
+                          fontSize: 9, fontWeight: 800, padding: '2px 6px', borderRadius: 10,
+                          background: tech.priority === 'high' ? '#e1f1df' : '#fff0ce',
+                          color: tech.priority === 'high' ? '#287048' : '#946914',
+                        }}>
+                          {tech.priority}
+                        </span>
+                      </div>
+                      <p style={{ margin: '0 0 4px', fontSize: 10, color: '#6b7a6e' }}>{tech.rationale}</p>
+                      {tech.learning_path?.length > 0 && (
+                        <p style={{ margin: 0, fontSize: 9, color: '#4d8b52' }}>
+                          Path: {tech.learning_path.join(' → ')}
+                        </p>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        </section>
+      )}
 
       {/* ── WORKSPACE LAYOUT: recommended + applications + sidebar ── */}
       <div className="workspace-layout">

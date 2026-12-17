@@ -176,9 +176,13 @@ router.get('/me', requireAuth, async (req, res, next) => {
   try {
     const user = await User.findById(req.auth.sub);
     if (!user) return res.status(401).json({ error: 'Your account no longer exists.' });
-    // Auto-enroll students in the demo course (idempotent, non-blocking)
+    // Auto-enroll students in the demo course (idempotent).
+    // Awaited so the enrollment is committed before the response is sent;
+    // the client's immediate quiz/status call after login will find the record.
     if (user.role === 'student') {
-      ensureDemoEnrollment(user).catch((e) => console.warn('[Demo] enrollment check failed:', e.message));
+      await ensureDemoEnrollment(user).catch((e) =>
+        console.warn('[Demo] enrollment check failed:', e.message)
+      );
     }
     return res.json({ user: publicUser(user) });
   } catch (error) { next(error); }

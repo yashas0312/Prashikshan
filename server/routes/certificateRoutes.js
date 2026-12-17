@@ -15,7 +15,7 @@ const path    = require('path');
 const fs      = require('fs');
 
 const Certificate    = require('../models/Certificate');
-const { CERT_DIR }   = require('../services/certificateService');
+const { CERT_DIR, ensureCertificatePdf } = require('../services/certificateService');
 
 const router = express.Router();
 
@@ -63,16 +63,30 @@ router.get('/verify/:certificateId', async (req, res, next) => {
 
 // ─── GET /api/certificates/pdf/:certificateId ─────────────────────────────
 // Streams the generated PDF to the browser as an inline attachment.
-// Still public — the certificate ID itself is the access token (unguessable).
+// Self-heals a missing PDF file by regenerating it from the Certificate
+// record — repairs orphan states where the DB record exists but the file
+// was lost (e.g. server restart with ephemeral filesystem).
 router.get('/pdf/:certificateId', async (req, res, next) => {
   try {
     const id   = String(req.params.certificateId || '').trim().toUpperCase();
-    const cert = await Certificate.findOne({ certificateId: id });
+    const cert = await Certificate.findOne({ certificateId: id })
+      .populate('student', 'name')
+      .populate('course',  'title code credits');
     if (!cert) return res.status(404).json({ error: 'Certificate not found.' });
 
-    const pdfPath = path.join(CERT_DIR, `${id}.pdf`);
-    if (!fs.existsSync(pdfPath))
-      return res.status(404).json({ error: 'Certificate PDF not yet generated.' });
+    const baseUrl = `${req.protocol}://${req.get('host')}`;
+    let pdfPath;
+    try {
+      pdfPath = await ensureCertificatePdf({
+        cert,
+        studentName: cert.student?.name  || 'Prashikshan Student',
+        course:      cert.course,
+        baseUrl,
+      });
+    } catch (genErr) {
+      console.error('[Certificate] PDF regeneration failed:', genErr.message);
+      return res.status(500).json({ error: 'Certificate PDF could not be generated. Please contact support.' });
+    }
 
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Content-Disposition', `inline; filename="${id}.pdf"`);

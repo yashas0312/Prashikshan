@@ -267,27 +267,17 @@ async function issueCertificate({ studentName, courseName, courseCode, credits,
  *   quizPassedAt      {Date}    — when the quiz was passed
  * @returns {Promise<Certificate>}
  */
-async function issueQuizCertificate({
-  studentName, courseName, courseCode, credits,
-  studentId, courseId, enrollmentDoc, baseUrl,
+// ── Shared quiz-certificate PDF renderer ─────────────────────────────────────
+// Used both by issueQuizCertificate (first issuance) and by
+// ensureCertificatePdf (self-healing regeneration when the DB record exists
+// but the PDF file is missing, e.g. after a lost/cleaned certs directory).
+// Layout is IDENTICAL to the original quiz-certificate design — no visual change.
+function renderQuizCertificatePdf(pdfPath, qrBuffer, {
+  certId, verifyUrl, studentName, courseName, courseCode, credits,
   quizScore, quizTotalQuestions, quizPercentage,
   courseCompletedAt, quizPassedAt,
 }) {
-  ensureCertDir();
-
-  const certId      = await newUniqueCertId();
-  const issuedAt    = new Date();
-  const verifyUrl   = `${baseUrl}/verify/${certId}`;
-  const pdfFilename = `${certId}.pdf`;
-  const pdfPath     = path.join(CERT_DIR, pdfFilename);
-  const pdfUrl      = `/api/certificates/pdf/${certId}`;
-
-  const qrBuffer = await QRCode.toBuffer(verifyUrl, {
-    errorCorrectionLevel: 'M', type: 'png', width: 160, margin: 1,
-    color: { dark: C.emerald, light: C.white },
-  });
-
-  await new Promise((resolve, reject) => {
+  return new Promise((resolve, reject) => {
     const doc = new PDFDoc({
       size: 'A4', layout: 'landscape', margin: 0,
       info: {
@@ -385,21 +375,111 @@ async function issueQuizCertificate({
 
     doc.end();
   });
+}
 
-  const cert = await Certificate.create({
-    certificateId: certId,
-    student:       studentId,
-    course:        courseId,
-    issuedAt,
-    status:        'VALID',
-    pdfUrl,
+// ── Issue a quiz certificate (first issuance) ────────────────────────────────
+async function issueQuizCertificate({
+  studentName, courseName, courseCode, credits,
+  studentId, courseId, enrollmentDoc, baseUrl,
+  quizScore, quizTotalQuestions, quizPercentage,
+  courseCompletedAt, quizPassedAt,
+}) {
+  ensureCertDir();
+
+  const certId      = await newUniqueCertId();
+  const issuedAt    = new Date();
+  const verifyUrl   = `${baseUrl}/verify/${certId}`;
+  const pdfFilename = `${certId}.pdf`;
+  const pdfPath     = path.join(CERT_DIR, pdfFilename);
+  const pdfUrl      = `/api/certificates/pdf/${certId}`;
+
+  const qrBuffer = await QRCode.toBuffer(verifyUrl, {
+    errorCorrectionLevel: 'M', type: 'png', width: 160, margin: 1,
+    color: { dark: C.emerald, light: C.white },
   });
 
-  enrollmentDoc.certificateId = certId;
-  await enrollmentDoc.save();
+  await renderQuizCertificatePdf(pdfPath, qrBuffer, {
+    certId, verifyUrl, studentName, courseName, courseCode, credits,
+    quizScore, quizTotalQuestions, quizPercentage,
+    courseCompletedAt, quizPassedAt,
+  });
+
+  const cert = await Certificate.create({
+    certificateId:    certId,
+    student:          studentId,
+    course:           courseId,
+    issuedAt,
+    status:           'VALID',
+    pdfUrl,
+    // Persist the quiz evidence so dashboards/verification can show it.
+    quizScore:        quizScore          ?? null,
+    quizTotalQuestions: quizTotalQuestions ?? null,
+    quizPercentage:   quizPercentage     ?? null,
+    courseCompletedAt: courseCompletedAt ?? null,
+    quizPassedAt:     quizPassedAt       ?? null,
+  });
+
+  // Link the enrollment only when the caller supplied one (defensive: a
+  // missing enrollment must never abort certificate issuance).
+  if (enrollmentDoc && typeof enrollmentDoc.save === 'function') {
+    enrollmentDoc.certificateId = certId;
+    await enrollmentDoc.save();
+  }
 
   console.log(`[Certificate] Quiz certificate issued ${certId} — ${courseCode} — score ${quizScore}/${quizTotalQuestions}`);
   return cert;
 }
 
-module.exports = { issueCertificate, CERT_DIR, issueQuizCertificate };
+// ── Self-healing PDF regeneration ────────────────────────────────────────────
+/**
+ * Ensures the PDF for an EXISTING Certificate record is present on disk.
+ * Regenerates it (same certId, same design) when the file is missing —
+ * repairs records whose file was lost without changing ids or data.
+ *
+ * @param {object} opts
+ *   cert        — Certificate document (lean ok) with quiz fields
+ *   studentName — populated student name
+ *   course      — populated { title, code, credits, completedAt? }
+ *   baseUrl     — origin used for the QR verify URL
+ * @returns {Promise<string>} absolute path of the (existing or rebuilt) PDF
+ */
+async function ensureCertificatePdf({ cert, studentName, course, baseUrl }) {
+  const certId = cert.certificateId;
+  const pdfPath = path.join(CERT_DIR, `${certId}.pdf`);
+  if (fs.existsSync(pdfPath)) return pdfPath;
+
+  ensureCertDir();
+
+  const verifyUrl = `${baseUrl}/verify/${certId}`;
+  const qrBuffer = await QRCode.toBuffer(verifyUrl, {
+    errorCorrectionLevel: 'M', type: 'png', width: 160, margin: 1,
+    color: { dark: C.emerald, light: C.white },
+  });
+
+  await renderQuizCertificatePdf(pdfPath, qrBuffer, {
+    certId,
+    verifyUrl,
+    studentName:   studentName || 'Prashikshan Student',
+    courseName:    course?.title  || 'Course',
+    courseCode:    course?.code   || '',
+    credits:       course?.credits ?? 0,
+    quizScore:              cert.quizScore          ?? null,
+    quizTotalQuestions:     cert.quizTotalQuestions  ?? null,
+    quizPercentage:         cert.quizPercentage      ?? null,
+    courseCompletedAt:       cert.courseCompletedAt  ?? null,
+    quizPassedAt:            cert.quizPassedAt       ?? cert.issuedAt ?? null,
+  });
+
+  // Non-critical metadata backfill for legacy records missing pdfUrl.
+  if (!cert.pdfUrl) {
+    await Certificate.updateOne(
+      { certificateId: certId },
+      { $set: { pdfUrl: `/api/certificates/pdf/${certId}` } }
+    ).exec();
+  }
+
+  console.log(`[Certificate] Regenerated missing PDF for ${certId}`);
+  return pdfPath;
+}
+
+module.exports = { issueCertificate, CERT_DIR, issueQuizCertificate, ensureCertificatePdf };
