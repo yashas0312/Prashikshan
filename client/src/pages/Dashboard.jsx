@@ -754,7 +754,7 @@ export default function Dashboard() {
         <div className="panel-heading">
           <div>
             <p className="eyebrow">3-Tier Competency Engine</p>
-            <h2>10-Skill Mastery Matrix</h2>
+            <h2>Skill Mastery Matrix</h2>
           </div>
           <div style={{ display: 'flex', gap: 8 }}>
             <span className="level level-beginner">Beginner (&lt;50%)</span>
@@ -810,7 +810,10 @@ export default function Dashboard() {
       </section>
 
       {/* ── ML INSIGHTS PANEL ── */}
-      {mlInsights && (mlInsights.skill_gaps?.length > 0 || mlInsights.suggested_technologies?.length > 0) && (
+      {mlInsights && (
+        (mlInsights.skill_gaps || []).some((g) => g.current_level && g.current_level !== 'not_assessed') ||
+        (mlInsights.suggested_technologies?.length > 0)
+      ) && (
         <section className="panel" style={{ marginBottom: 24 }}>
           <div className="panel-heading">
             <div>
@@ -824,12 +827,17 @@ export default function Dashboard() {
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 20 }}>
 
-            {/* Skill Gaps */}
-            {mlInsights.skill_gaps?.length > 0 && (
+            {/* Skill Gaps — only skills the student has actually been assessed on */}
+            {(() => {
+              const assessedGaps = (mlInsights.skill_gaps || []).filter(
+                (gap) => gap.current_level && gap.current_level !== 'not_assessed'
+              );
+              if (!assessedGaps.length) return null;
+              return (
               <div>
                 <p className="eyebrow" style={{ marginBottom: 10 }}>Skill Gaps Identified</p>
                 <div style={{ display: 'grid', gap: 8 }}>
-                  {mlInsights.skill_gaps.slice(0, 4).map((gap) => (
+                  {assessedGaps.slice(0, 4).map((gap) => (
                     <div key={gap.skill} style={{
                       padding: '10px 12px', borderRadius: 6,
                       background: gap.gap_severity >= 0.7 ? '#fae9e5' : gap.gap_severity >= 0.4 ? '#fff8e8' : '#f4f8f0',
@@ -844,17 +852,17 @@ export default function Dashboard() {
                       </div>
                       <span style={{
                         fontSize: 9, fontWeight: 800, padding: '3px 7px', borderRadius: 12,
-                        background: gap.current_level === 'not_assessed' ? '#e8eee7' : '#fff0ce',
-                        color: gap.current_level === 'not_assessed' ? '#6b7a6e' : '#946914',
+                        background: '#fff0ce', color: '#946914',
                         textTransform: 'capitalize',
                       }}>
-                        {gap.current_level === 'not_assessed' ? 'Not assessed' : gap.current_level}
+                        {gap.current_level}
                       </span>
                     </div>
                   ))}
                 </div>
               </div>
-            )}
+              );
+            })()}
 
             {/* Suggested Technologies & Learning Paths */}
             {mlInsights.suggested_technologies?.length > 0 && (
